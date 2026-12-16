@@ -1,5 +1,5 @@
 // ModLinker – official Minecraft loader installers (Fabric / Forge / NeoForge / Quilt).
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -412,6 +412,7 @@ pub use java::{find_best_java, find_java_runtime};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn loader(kind: LoaderKind, mc: &str) -> LoaderInfo { LoaderInfo { kind, mc_version: mc.into(), loader_version: None } }
 
