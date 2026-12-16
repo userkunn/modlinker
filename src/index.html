@@ -4,16 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ModLinker - MOD Sync Client</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="liquid.generated.css" />
     <link rel="stylesheet" href="styles.css" />
-    <script src="gsap.min.js"></script>
     <script src="i18n.js"></script>
     <script type="module" src="main.js" defer></script>
+    <script type="module" src="liquid-ui.js" defer></script>
   </head>
 
-  <body>
+  <body data-mode="sync">
+    <div class="ambient-background" aria-hidden="true"><i></i><i></i><i></i></div>
     <!-- ── サイドバー ── -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
@@ -106,12 +105,20 @@
     <main class="main-content" id="main-content">
       <header class="content-header">
         <div class="header-title">
-          <h2 id="header-title-text" data-i18n="header.sync">MODダウンロード同期</h2>
+          <div><div class="header-eyebrow" data-i18n="header.workspace">WORKSPACE / MODLINKER</div><h2 id="header-title-text" data-i18n="header.sync">MODダウンロード同期</h2></div>
         </div>
         <div class="header-badge">
           <span class="badge" id="mod-count-badge">0 Files</span>
         </div>
       </header>
+
+      <div id="dashboard-hero" class="dashboard-hero">
+        <div id="liquid-hero">
+          <div class="liquid-hero-card hero-fallback">
+            <div class="hero-copy"><div class="hero-eyebrow"><span></span><span data-i18n="hero.eyebrow">MINECRAFT / MOD MANAGER</span></div><h2 data-i18n="hero.title">遊ぶ準備を、もっと軽く。</h2><p data-i18n="hero.description">ログインは公式 Minecraft ランチャー。パック・MOD・起動構成は ModLinker に。</p><div class="hero-actions"><button class="hero-primary" data-action="open-official" data-i18n="hero.open">公式ランチャーを開く</button><button class="hero-secondary" data-action="import-pack" data-i18n="hero.import">パックを読み込む</button></div><div class="hero-note" data-i18n="hero.note">Microsoft アカウント情報は ModLinker に保存しません。</div></div>
+          </div>
+        </div>
+      </div>
 
       <!-- 共通: ディレクトリ設定 -->
       <section id="common-game-dir" class="control-panel glass-card" style="margin-bottom: 0;">
@@ -120,7 +127,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
             </svg>
-            <span data-i18n="common.game_dir">ゲームディレクトリ (.minecraft等)</span>
+            <span data-i18n="common.game_dir">ゲームディレクトリ（同期・スキャン用）</span>
           </label>
           <div class="input-row">
             <input type="text" id="game-path-input" placeholder="例: C:\Users\user\AppData\Roaming\.minecraft" data-i18n="common.game_dir_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
@@ -130,7 +137,7 @@
               </svg>
             </button>
           </div>
-          <div class="hint-text" data-i18n="common.game_dir_hint">※ mods/, tacz/, shaderpacks/ が対象。マニフェストはここに自動保存されます。</div>
+          <div class="hint-text" data-i18n="common.game_dir_hint">通常の同期・スキャン先です。新しい起動構成はホーム直下の minecraft に作成します。</div>
         </div>
       </section>
 
@@ -269,6 +276,10 @@
             <input type="checkbox" id="skip-r2-checkbox" />
             <span data-i18n="sync.skip_r2">非公式リンク (R2等) からのDLをスキップする</span>
           </label>
+          <div id="sync-loader-hint" class="sync-loader-hint" style="display: none;">
+            <span id="sync-loader-hint-text"></span>
+            <button class="btn-ghost" id="sync-launcher-btn" data-i18n="sync.loader_open">ローダーも自動導入する</button>
+          </div>
         </div>
       </section>
 
@@ -336,7 +347,15 @@
 
       <!-- ═══ v2.0.0: ワンクリック同期 (公式ランチャー連携) パネル ═══ -->
       <section id="panel-launcher" class="mode-panel" style="display: none;">
+        <div class="control-panel glass-card pack-panel">
+          <div class="pack-heading"><div><div class="section-kicker" data-i18n="pack.kicker">PACKS / IMPORT</div><h3 data-i18n="pack.title">パックを読み込む</h3><p data-i18n="pack.description">Prism Launcher / CurseForge のパックを読み込み、MODと起動構成をまとめて準備できます。</p></div><div class="pack-actions"><button class="btn-primary" id="launcher-pack-browse-btn" data-i18n="pack.choose">パックを選択</button><button class="btn-ghost" id="launcher-prism-folder-btn" data-i18n="pack.prism_folder">Prism フォルダを選択</button></div></div>
+          <div class="pack-status" id="pack-status" aria-live="polite"></div>
+          <div class="pack-manual" id="pack-manual"></div>
+        </div>
+
         <div class="control-panel glass-card" style="display: block;">
+          <div class="input-group profile-root-group"><label for="profiles-root-input"><span data-i18n="launcher.profiles_root">起動構成の保存先</span></label><div class="input-row"><input type="text" id="profiles-root-input" placeholder="~/minecraft" spellcheck="false" /><button class="btn-icon" id="profiles-root-browse-btn" title="フォルダを選択" data-i18n="common.browse" data-i18n-attr="title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg></button><button class="btn-ghost" id="profiles-root-reset-btn" data-i18n="launcher.reset_root">既定に戻す</button></div><div class="hint-text" data-i18n="launcher.profiles_root_hint">既定: ホーム直下の minecraft。各パックはその中に個別のフォルダとして作成されます。</div></div>
+          <div class="official-note"><span class="official-note-icon">↗</span><div><strong data-i18n="launcher.official_title">ログインは公式 Minecraft ランチャーで</strong><p data-i18n="launcher.official_hint">Microsoft アカウントは ModLinker では管理しません。公式ランチャーでログイン後、ここでパックとMODを管理できます。</p></div><button class="btn-ghost" id="launcher-open-official-btn" data-i18n="hero.open">公式ランチャーを開く</button></div>
           <div class="input-group">
             <label style="display: flex; align-items: center; gap: 6px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -385,15 +404,16 @@
             </div>
           </div>
 
-          <!-- ローダー手動指定 (マニフェストにローダー情報が無い場合) -->
-          <div class="input-group" id="loader-override-group" style="display: none;">
+          <!-- ローダー手動指定 (マニフェストが無い場合も利用可能) -->
+          <div class="input-group" id="loader-override-group" style="display: flex;">
             <label style="display: flex; align-items: center; gap: 6px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                 <path d="M7 11V7a5 5 0 0110 0v4"/>
               </svg>
-              <span data-i18n="launcher.override_title">ローダーを指定して公式インストーラーを実行 (v1マニフェストの場合)</span>
+              <span data-i18n="launcher.override_title">ローダーを指定して公式インストーラーを実行 (マニフェストなし・v1対応)</span>
             </label>
+            <div class="hint-text" data-i18n="launcher.override_hint">マニフェストがない場合も、ローダーとMinecraftバージョンを指定すれば単独で導入できます。</div>
             <div class="launcher-opt-row">
               <div class="opt-block">
                 <span class="opt-label" data-i18n="launcher.override_kind">ローダー種別</span>
@@ -402,11 +422,17 @@
                   <option value="fabric">Fabric</option>
                   <option value="forge">Forge</option>
                   <option value="neoforge">NeoForge</option>
+                  <option value="quilt">Quilt</option>
+                  <option value="vanilla">Vanilla</option>
                 </select>
               </div>
               <div class="opt-block">
                 <span class="opt-label" data-i18n="launcher.override_mc">Minecraft バージョン</span>
-                <input type="text" id="loader-mc-version-input" placeholder="例: 1.21.1" spellcheck="false" />
+                <input type="text" id="loader-mc-version-input" placeholder="例: 1.21.1" spellcheck="false" disabled />
+              </div>
+              <div class="opt-block">
+                <span class="opt-label" data-i18n="launcher.override_version">ローダーバージョン (任意・未入力で最新)</span>
+                <input type="text" id="loader-version-input" placeholder="例: 0.16.9 / 47.4.0 / 21.1.209" spellcheck="false" disabled />
               </div>
             </div>
           </div>
@@ -462,6 +488,10 @@
           </button>
         </div>
 
+        <section class="results-section glass-card managed-profiles" id="managed-profiles-section">
+          <div class="section-header"><span data-i18n="profiles.title">起動構成</span><button class="btn-ghost" id="refresh-profiles-btn" data-i18n="profiles.refresh">更新</button></div><div id="managed-profiles-list" class="managed-profiles-list"><p class="profiles-empty" data-i18n="profiles.empty">まだ起動構成がありません。パックを読み込むか、上で作成してください。</p></div>
+        </section>
+
         <!-- 同期サマリー -->
         <section class="results-section glass-card" id="launcher-summary-section" style="display: none;">
           <div class="section-header">
@@ -471,6 +501,23 @@
             <span data-i18n="launcher.summary_title">同期完了サマリー</span>
           </div>
           <div id="launcher-summary-body" class="summary-body"></div>
+        </section>
+
+        <section class="log-section glass-card" style="margin-top: 20px;">
+          <div class="section-header">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="4 17 10 11 4 5"/>
+              <line x1="12" y1="19" x2="20" y2="19"/>
+            </svg>
+            <span data-i18n="console.sync">コンソール (同期)</span>
+            <button class="btn-ghost" id="clear-log-btn-launcher" data-i18n="console.clear">クリア</button>
+          </div>
+          <div class="log-console" id="log-console-launcher">
+            <div class="log-entry info">
+              <span class="log-time">--:--:--</span>
+              <span class="log-msg" data-i18n="console.initial">ゲームディレクトリを指定して操作を開始してください。</span>
+            </div>
+          </div>
         </section>
       </section>
 
@@ -489,6 +536,36 @@
             </svg>
             <span data-i18n="generate.start">スキャン開始</span>
           </button>
+        </div>
+
+        <div class="glass-card loader-generation-card">
+          <div class="section-header">
+            <span data-i18n="generate.loader_title">MODローダー (自動検出・任意で手動指定)</span>
+          </div>
+          <div class="loader-generation-body">
+            <div class="hint-text" data-i18n="generate.loader_hint">公式ランチャーのプロファイル・versions・MOD内のメタデータから検出します。検出できない場合は手動指定できます。</div>
+            <div class="launcher-opt-row">
+              <div class="opt-block">
+                <label class="opt-label" for="generate-loader-kind" data-i18n="launcher.override_kind">ローダー種別</label>
+                <select id="generate-loader-kind" class="opt-select">
+                  <option value="auto" data-i18n="generate.loader_auto">自動検出</option>
+                  <option value="fabric">Fabric</option>
+                  <option value="forge">Forge</option>
+                  <option value="neoforge">NeoForge</option>
+                  <option value="quilt">Quilt</option>
+                  <option value="vanilla">Vanilla</option>
+                </select>
+              </div>
+              <div class="opt-block">
+                <label class="opt-label" for="generate-loader-mc" data-i18n="launcher.override_mc">Minecraft バージョン</label>
+                <input type="text" id="generate-loader-mc" placeholder="例: 1.21.1" spellcheck="false" disabled />
+              </div>
+              <div class="opt-block">
+                <label class="opt-label" for="generate-loader-version" data-i18n="launcher.override_version">ローダーバージョン (任意・未入力で最新)</label>
+                <input type="text" id="generate-loader-version" placeholder="例: 0.16.9 / 47.4.0 / 21.1.209" spellcheck="false" disabled />
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- スキャン用 ログコンソール -->
@@ -549,6 +626,10 @@
             <button class="btn-ghost" id="save-manifest-btn" title="ファイルに保存" data-i18n="results.save">保存</button>
             <button class="btn-ghost" id="export-manifest-btn" title="クリップボードにコピー" data-i18n="results.copy">コピー</button>
           </div>
+        </div>
+        <div class="generated-loader-info">
+          <span data-i18n="generate.loader_result">検出したローダー:</span>
+          <strong id="generated-loader-value">—</strong>
         </div>
         <div class="results-stats" id="results-stats"></div>
         <div class="table-wrapper">

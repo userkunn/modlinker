@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// プロセスチェック結果
@@ -37,9 +37,6 @@ pub fn check_launcher_running() -> LauncherProcCheck {
         "minecraft-launcher",
         "Minecraft Launcher",
         "Minecraft",
-        "PrismLauncher",   // 公式以外でも profiles 競合が起きるため防御
-        "prismlauncher",
-        "Prism Launcher",
     ];
 
     let mut sys = System::new();
@@ -74,16 +71,128 @@ pub struct ProfileEntry {
     pub name: String,
     pub game_dir: String,
     pub last_version_id: String,
-    /// 内蔵 Java の bin ディレクトリ (Noneならランチャーの既定)
+    /// Java 実行ファイルの絶対パス (Noneならランチャーの既定)
     pub java_dir: Option<String>,
     /// JvmPlan が生成した型安全引数 (スペース結合)
     pub java_args: String,
 }
 
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct ManagedProfile {
+    pub key: String,
+    pub name: String,
+    pub game_root: String,
+    pub game_dir: String,
+    pub version_id: String,
+    pub loader: Option<crate::manifest::LoaderInfo>,
+    pub tuning: Option<crate::manifest::JvmTuning>,
+    pub zgc_enabled: bool,
+    pub source: String,
+    #[serde(default)]
+    pub java_executable: Option<String>,
+    #[serde(default)]
+    pub java_args: String,
+    #[serde(default)]
+    pub official_registered: bool,
+}
+
+pub fn managed_profile_path(game_dir: &Path) -> PathBuf { game_dir.join("modlinker-profile.json") }
+
+pub fn save_managed_profile(profile: &ManagedProfile) -> Result<(), String> {
+    let dir = Path::new(&profile.game_dir);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = managed_profile_path(dir);
+    let tmp = dir.join(format!(".modlinker-profile-{}.tmp", uuid::Uuid::new_v4()));
+    let json = serde_json::to_vec_pretty(profile).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, &json).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+pub fn read_managed_profile(game_dir: &Path) -> Result<ManagedProfile, String> {
+    let path = managed_profile_path(game_dir);
+    let data = std::fs::read(&path).map_err(|e| format!("起動構成が見つかりません: {}", e))?;
+    serde_json::from_slice(&data).map_err(|e| format!("起動構成を読み込めません: {}", e))
+}
+
+pub fn register_managed_profile(profile: &mut ManagedProfile) -> Result<String, String> {
+    let check = check_launcher_running();
+    if check.running { return Err(format!("公式ランチャーが起動中です ({}). 終了してから登録してください。", check.matched_name.unwrap_or_default())); }
+    let entry = ProfileEntry {
+        profile_key: profile.key.clone(), name: profile.name.clone(), game_dir: profile.game_dir.clone(),
+        last_version_id: profile.version_id.clone(), java_dir: profile.java_executable.as_deref().map(|p| profile_java_path(Path::new(p))), java_args: profile.java_args.clone(),
+    };
+    let key = upsert_profile(Path::new(&profile.game_root), &entry, &super::pipeline::iso_now())?;
+    profile.key = key.clone();
+    profile.official_registered = true;
+    save_managed_profile(profile)?;
+    Ok(key)
+}
+
+pub fn list_managed_profiles(root: &Path) -> Vec<ManagedProfile> {
+    let mut dirs = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for entry in entries.flatten() {
+            if !entry.path().is_symlink() && entry.path().is_dir() { dirs.push(entry.path()); }
+        }
+    }
+    let legacy = root.join("profiles");
+    if legacy.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&legacy) { for entry in entries.flatten() { if !entry.path().is_symlink() && entry.path().is_dir() { dirs.push(entry.path()); } } }
+    }
+    let mut profiles = dirs.into_iter().filter_map(|dir| {
+        let data = std::fs::read(managed_profile_path(&dir)).ok()?;
+        serde_json::from_slice::<ManagedProfile>(&data).ok()
+    }).collect::<Vec<_>>();
+    if let Ok(game_root) = super::paths::official_game_root() {
+        if let Ok(raw) = std::fs::read(profiles_path(&game_root)) {
+            if let Ok(value) = serde_json::from_slice::<Value>(&raw) {
+                if let Some(entries) = value.get("profiles").and_then(Value::as_object) {
+                    for (key, p) in entries {
+                        if p.get("modlinkerManaged").and_then(Value::as_bool) != Some(true) { continue; }
+                        let Some(game_dir) = p.get("gameDir").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) else { continue; };
+                        let dir = Path::new(game_dir);
+                        if dir.is_symlink() { continue; }
+                        let legacy_root = game_root.join("profiles");
+                        if !dir.starts_with(&legacy_root) && !std::fs::canonicalize(dir).ok().zip(std::fs::canonicalize(&legacy_root).ok()).is_some_and(|(a,b)| a.starts_with(b)) { continue; }
+                        if profiles.iter().any(|p| Path::new(&p.game_dir) == dir || std::fs::canonicalize(&p.game_dir).ok().zip(std::fs::canonicalize(dir).ok()).is_some_and(|(a,b)| a == b)) { continue; }
+                        let Some(version_id) = p.get("lastVersionId").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue; };
+                        let java_args = p.get("javaArgs").and_then(Value::as_str).unwrap_or_default().to_string();
+                        profiles.push(ManagedProfile {
+                            key: key.clone(), name: p.get("name").and_then(Value::as_str).unwrap_or(key).to_string(),
+                            game_root: game_root.to_string_lossy().to_string(), game_dir: game_dir.to_string(), version_id: version_id.to_string(),
+                            loader: super::detection::parse_version_id(version_id), tuning: None, zgc_enabled: java_args.contains("UseZGC"), source: "legacy".into(),
+                            java_executable: p.get("javaDir").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string), java_args, official_registered: true,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    profiles.sort_by(|a, b| a.name.cmp(&b.name));
+    profiles
+}
+
+/// 公式ランチャーの javaDir は実行ファイルのパス。Windows では隣接する javaw.exe を優先。
+pub fn profile_java_path(executable: &Path) -> String {
+    if cfg!(windows) && executable.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case("java.exe")) {
+        if let Some(parent) = executable.parent() {
+            let javaw = parent.join("javaw.exe");
+            if javaw.is_file() { return javaw.to_string_lossy().to_string(); }
+        }
+    }
+    executable.to_string_lossy().to_string()
+}
+
 /// launcher_profiles.json のパスを決定。
-/// `game_root` は .minecraft ルートを想定 (launcher_profiles.json と同階層)。
+/// `game_root` は .minecraft ルートを想定。Microsoft Store 版のみ存在する場合はそちらを使用。
 pub fn profiles_path(game_root: &Path) -> PathBuf {
-    game_root.join("launcher_profiles.json")
+    let standard = game_root.join("launcher_profiles.json");
+    let store = game_root.join("launcher_profiles_microsoft_store.json");
+    if !standard.exists() && store.exists() { store } else { standard }
 }
 
 /// プロファイルキーを名前から生成 (ModLinker 由来と分かる安全なASCIIキー)
@@ -161,7 +270,14 @@ pub fn upsert_profile(
         "modlinkerManaged": true
     });
 
-    profiles.insert(key.clone(), profile_obj);
+    if let Some(existing) = profiles.get_mut(&key).and_then(Value::as_object_mut) {
+        if let Some(object) = profile_obj.as_object() {
+            for (k, v) in object {
+                if matches!(k.as_str(), "created" | "lastUsed" | "icon") && existing.get(k).is_some() { continue; }
+                existing.insert(k.clone(), v.clone());
+            }
+        }
+    } else { profiles.insert(key.clone(), profile_obj); }
 
     // ── タイムスタンプ付きバックアップ (書き換え直前) ──
     if path.exists() {
@@ -188,12 +304,33 @@ pub fn upsert_profile(
     Ok(key)
 }
 
+/// Mark a ModLinker-owned profile as recently used. Only called on an explicit launch action.
+pub fn mark_profile_used(game_root: &Path, key: &str) -> Result<(), String> {
+    if check_launcher_running().running { return Ok(()); }
+    let path = profiles_path(game_root);
+    if !path.exists() { return Ok(()); }
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut root: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let profile = root.get_mut("profiles").and_then(Value::as_object_mut).and_then(|p| p.get_mut(key)).ok_or("公式ランチャーのプロファイルが見つかりません。")?;
+    if profile.get("modlinkerManaged").and_then(Value::as_bool) != Some(true) { return Ok(()); }
+    profile["lastUsed"] = Value::String(super::pipeline::iso_now());
+    root["selectedProfile"] = Value::String(key.to_string());
+    let backup = backup_path(&path);
+    std::fs::copy(&path, &backup).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension(format!("modlinker-{}.tmp", uuid::Uuid::new_v4()));
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&root).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&tmp, &path) { let _ = std::fs::remove_file(&tmp); return Err(e.to_string()); }
+    Ok(())
+}
+
 /// タイムスタンプ付きバックアップパス: launcher_profiles.json.bak-20261120-071530
 pub fn backup_path(path: &Path) -> PathBuf {
     let ts = chrono_like_timestamp();
     let mut bak = path.as_os_str().to_owned();
     bak.push(format!(".bak-{}", ts));
-    PathBuf::from(bak)
+    let mut path = PathBuf::from(bak);
+    if path.exists() { let mut unique = path.as_os_str().to_owned(); unique.push(format!("-{}", uuid::Uuid::new_v4())); path = PathBuf::from(unique); }
+    path
 }
 
 /// 外部クレートなしの ローカルタイムスタンプ (YYYYMMDD-HHMMSS)
@@ -223,7 +360,7 @@ fn chrono_like_timestamp() -> String {
     )
 }
 
-/// プロファイル用の gameDir 物理作成: <root>/profiles/<name>/
+/// 旧版のプロファイル用 gameDir 物理作成: <root>/profiles/<name>/ (新規はホーム直下 minecraft を使用)
 pub fn create_isolated_game_dir(game_root: &Path, profile_name: &str) -> Result<PathBuf, String> {
     let safe = safe_dir_name(profile_name);
     let dir = game_root.join("profiles").join(&safe);
@@ -246,9 +383,12 @@ pub fn safe_dir_name(name: &str) -> String {
         .collect();
     let cleaned = cleaned.trim().replace(' ', "-");
     let cleaned = cleaned.trim_matches(|c| c == '-' || c == '_').to_string();
-    if cleaned.is_empty() {
-        // 日本語等の非ASCII名 → ハッシュ付きフォールバック (衝突防止)
+    let reserved = matches!(cleaned.to_ascii_uppercase().as_str(), "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9");
+    if cleaned.is_empty() || reserved {
+        // 日本語等の非ASCII名・Windows予約名 → ハッシュ付きフォールバック
         format!("ModLinkerProfile-{}", simple_hash(name))
+    } else if cleaned.len() > 48 {
+        format!("{}-{}", &cleaned[..48], simple_hash(name))
     } else {
         cleaned
     }
@@ -313,6 +453,18 @@ mod tests {
         assert!(err.is_err());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn prefers_existing_microsoft_store_profiles() {
+        let root = std::env::temp_dir().join(format!("ml-profiles-store-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(profiles_path(&root), root.join("launcher_profiles.json"));
+        std::fs::write(root.join("launcher_profiles_microsoft_store.json"), "{}").unwrap();
+        assert_eq!(profiles_path(&root), root.join("launcher_profiles_microsoft_store.json"));
+        std::fs::write(root.join("launcher_profiles.json"), "{}").unwrap();
+        assert_eq!(profiles_path(&root), root.join("launcher_profiles.json"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

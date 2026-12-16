@@ -53,6 +53,9 @@ fn runtime_roots() -> Vec<PathBuf> {
 
     #[cfg(target_os = "windows")]
     {
+        if let Some(data) = dirs::data_dir() {
+            push(&mut roots, Some(data.join(".minecraft").join("runtime")));
+        }
         if let Some(lad) = std::env::var_os("LOCALAPPDATA") {
             let lad = PathBuf::from(lad);
             // 通常版: %LOCALAPPDATA%\.minecraft\runtime
@@ -216,6 +219,7 @@ pub fn parse_java_version_output(text: &str) -> Option<(u8, String)> {
 /// 要求 Java メジャーバージョンに最も適したランタイムを探索。
 /// 1) 内蔵ランタイム (バージョン検出つき) → 2) JAVA_HOME/PATH/システム
 pub async fn find_java_runtime(required_major: u8) -> Option<JavaRuntime> {
+    let required_major = required_major.clamp(8, 32);
     let cands = java_bin_candidates();
     let generic = generic_java_candidates();
     let mut all: Vec<(PathBuf, String)> = cands

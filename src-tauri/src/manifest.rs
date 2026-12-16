@@ -9,12 +9,21 @@
 
 use serde::{Deserialize, Serialize};
 
+pub fn is_official_mod_url(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else { return false; };
+    if url.scheme() != "https" { return false; }
+    matches!(url.host_str(), Some("cdn.modrinth.com" | "edge.forgecdn.net" | "mediafilez.forgecdn.net" | "media.forgecdn.net" | "cdn.curseforge.com"))
+}
+
 /// v1 の MOD エントリ (旧形式のまま・後方互換)
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct ModEntry {
     pub file_name: String,
     pub target_dir: String,
+    #[serde(default)]
     pub sha512: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
     #[serde(default)]
     pub download_url: Option<String>,
     #[serde(default)]
@@ -30,13 +39,19 @@ pub struct ModEntry {
 }
 
 /// MODローダーの種別 (文字列フリーの列挙型 — インジェクション構造的遮断)
-#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum LoaderKind {
+    #[serde(alias = "Vanilla")]
     Vanilla,
+    #[serde(alias = "Fabric")]
     Fabric,
+    #[serde(alias = "Forge")]
     Forge,
+    #[serde(alias = "NeoForge", alias = "neo-forge")]
     NeoForge,
+    #[serde(alias = "Quilt")]
+    Quilt,
 }
 
 impl LoaderKind {
@@ -46,7 +61,8 @@ impl LoaderKind {
             "vanilla" | "none" | "" => Some(LoaderKind::Vanilla),
             "fabric" => Some(LoaderKind::Fabric),
             "forge" => Some(LoaderKind::Forge),
-            "neoforge" => Some(LoaderKind::NeoForge),
+            "neoforge" | "neo-forge" => Some(LoaderKind::NeoForge),
+            "quilt" => Some(LoaderKind::Quilt),
             _ => None,
         }
     }
@@ -57,12 +73,13 @@ impl LoaderKind {
             LoaderKind::Fabric => "fabric",
             LoaderKind::Forge => "forge",
             LoaderKind::NeoForge => "neoforge",
+            LoaderKind::Quilt => "quilt",
         }
     }
 }
 
 /// マニフェストに埋め込むローダー情報
-#[derive(Clone, Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub struct LoaderInfo {
     pub kind: LoaderKind,
     /// Minecraft バージョン (例: "1.21.1") — 形式検証済み
@@ -70,6 +87,20 @@ pub struct LoaderInfo {
     /// ローダー版 (None なら自動解決)
     #[serde(default)]
     pub loader_version: Option<String>,
+}
+
+impl LoaderInfo {
+    pub fn validate(&self) -> Result<(), String> {
+        if !ManifestV2::validate_mc_version(&self.mc_version) {
+            return Err(format!("不正な Minecraft バージョン形式: {}", self.mc_version));
+        }
+        if let Some(version) = &self.loader_version {
+            if !ManifestV2::validate_version(version) {
+                return Err(format!("不正なローダーバージョン形式: {}", version));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// GC ポリシー (自由文字列は禁止・enum のみ)
@@ -127,7 +158,7 @@ impl JvmTuning {
 }
 
 /// マニフェスト v2 ルート構造
-#[derive(Clone, Serialize, Deserialize, Debug, Default)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct ManifestV2 {
     #[serde(default = "default_format_version")]
     pub format_version: u32,
@@ -143,6 +174,10 @@ pub struct ManifestV2 {
 
 fn default_format_version() -> u32 { 2 }
 
+impl Default for ManifestV2 {
+    fn default() -> Self { Self { format_version: 2, created_by: None, loader: None, tuning: None, mods: Vec::new() } }
+}
+
 impl ManifestV2 {
     /// v1 (配列) / v2 (オブジェクト) 両形式を解析。
     /// 不明なキーは無視、v1 では loader/tuning は None。
@@ -152,32 +187,53 @@ impl ManifestV2 {
             return Err("マニフェストが空です。".into());
         }
 
-        // v2 オブジェクト形式を試す
-        if let Ok(v2) = serde_json::from_str::<ManifestV2>(trimmed) {
-            if v2.format_version >= 2 || v2.loader.is_some() || v2.tuning.is_some() || !v2.mods.is_empty() {
-                return Ok(v2);
-            }
+        let manifest = if trimmed.starts_with('[') {
+            let mods: Vec<ModEntry> = serde_json::from_str(trimmed)
+                .map_err(|e| format!("マニフェストJSONの解析に失敗: {}", e))?;
+            ManifestV2 { format_version: 1, mods, ..Default::default() }
+        } else if trimmed.starts_with('{') {
+            serde_json::from_str::<ManifestV2>(trimmed)
+                .map_err(|e| format!("マニフェストJSONの解析に失敗: {}", e))?
+        } else {
+            return Err("マニフェストJSONはオブジェクトまたは配列である必要があります。".into());
+        };
+        if let Some(loader) = &manifest.loader {
+            loader.validate()?;
         }
-
-        // v1 配列形式 (後方互換)
-        let mods: Vec<ModEntry> = serde_json::from_str(trimmed)
-            .map_err(|e| format!("マニフェストJSONの解析に失敗: {}", e))?;
-        Ok(ManifestV2 {
-            format_version: 1,
-            created_by: None,
-            loader: None,
-            tuning: None,
-            mods,
-        })
+        Ok(manifest)
     }
 
-    /// MC バージョン文字列の形式検証 (X.Y.Z / X.Y / X.Y.Z-W.pre 等の安全な形式のみ許可)
-    /// インストーラー引数インジェクション防止のため、許可文字は数字と '.' '-' '_' '+' のみ。
+    /// ローダー版 (数字始まり。英数字・区切りのみ。パスやCLI引数は許可しない)
     pub fn validate_version(s: &str) -> bool {
         !s.is_empty()
-            && s.len() <= 32
-            && s.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-' || c == '_' || c == '+')
-            && s.chars().next().map_or(false, |c| c.is_ascii_digit())
+            && s.len() <= 64
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+            && s.chars().next().is_some_and(|c| c.is_ascii_digit())
+            && !s.contains("..")
+            && !s.ends_with('.')
+    }
+
+    /// Minecraft のリリース (1.x / 26.x 以降)、pre/rc、週次スナップショットを許可。
+    pub fn validate_mc_version(s: &str) -> bool {
+        if s.is_empty() || s.len() > 32 { return false; }
+        let bytes = s.as_bytes();
+        if bytes.len() == 6 && bytes[..2].iter().all(u8::is_ascii_digit)
+            && bytes[2] == b'w' && bytes[3..5].iter().all(u8::is_ascii_digit)
+            && bytes[5].is_ascii_lowercase() { return true; }
+
+        let (release, suffix) = s.split_once('-').map_or((s, None), |(r, x)| (r, Some(x)));
+        let parts: Vec<_> = release.split('.').collect();
+        if !(2..=3).contains(&parts.len()) || parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+            return false;
+        }
+        let major = parts[0].parse::<u32>().unwrap_or(0);
+        if major != 1 && major < 26 { return false; }
+        if let Some(suffix) = suffix {
+            if !(suffix == "rc" || suffix == "pre") && !["rc", "pre"].iter().any(|prefix| {
+                suffix.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            }) { return false; }
+        }
+        true
     }
 }
 
@@ -229,6 +285,24 @@ mod tests {
         assert!(!ManifestV2::validate_version("1.21;rm -rf"));
         assert!(!ManifestV2::validate_version(""));
         assert!(!ManifestV2::validate_version("$(dangerous)"));
+    }
+
+    #[test]
+    fn test_quilt_and_snapshots_are_valid() {
+        let json = r#"{"format_version":2,"loader":{"kind":"quilt","mc_version":"24w14a","loader_version":"0.29.1-beta.7"},"mods":[]}"#;
+        let m = ManifestV2::parse(json).unwrap();
+        assert_eq!(m.loader.unwrap().kind, LoaderKind::Quilt);
+        assert!(ManifestV2::validate_mc_version("1.21.1-pre1"));
+        assert!(!ManifestV2::validate_mc_version("1.21.1/../../evil"));
+        assert!(ManifestV2::parse(r#"{"loader":{"kind":"invalid","mc_version":"1.21.1"}}"#).is_err());
+    }
+
+    #[test]
+    fn test_official_mod_hosts_are_exact() {
+        assert!(is_official_mod_url("https://cdn.modrinth.com/data/x/file.jar"));
+        assert!(is_official_mod_url("https://mediafilez.forgecdn.net/files/1/a.jar"));
+        assert!(!is_official_mod_url("https://evil.example/cdn.modrinth.com/a.jar"));
+        assert!(!is_official_mod_url("http://cdn.modrinth.com/a.jar"));
     }
 
     #[test]

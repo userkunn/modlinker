@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated Liquid Glass assets (built by npm run build:ui)
+src/liquid-ui.js
+src/liquid.generated.css

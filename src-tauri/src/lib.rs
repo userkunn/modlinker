@@ -19,7 +19,7 @@ mod watcher;
 
 use launcher::jvm::{self, JvmPlan};
 use launcher::pipeline::LauncherSyncOptions;
-use manifest::{LoaderInfo, ManifestV2};
+use manifest::{GcPolicy, JvmTuning, LoaderInfo, ManifestV2, ModEntry};
 use watcher::WatchTarget;
 
 // ── 型定義 ──────────────────────────────────────────────
@@ -29,20 +29,6 @@ struct ProgressPayload {
     stage: String,
     message: String,
     progress: f64,
-}
-
-/// マニフェストの各エントリ
-#[derive(Clone, Serialize, Deserialize)]
-struct ModEntry {
-    file_name: String,
-    target_dir: String,
-    sha512: String,
-    download_url: Option<String>,
-    project_name: Option<String>,
-    version_number: Option<String>,
-    source: String,   // "modrinth", "curseforge", "manual", "unknown"
-    page_url: Option<String>, // 手動DL用のブラウザリンク
-    matched: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -55,6 +41,8 @@ struct DiffEntry {
     source: String,
     #[serde(default)]
     sha512: Option<String>, // v2.0: 手動MOD自動回収のハッシュ照合に使用
+    #[serde(default)]
+    sha1: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -163,69 +151,30 @@ fn compute_cf_fingerprint(data: &[u8]) -> u32 {
 // ── ヘルパー関数 ─────────────────────────────────────────
 
 fn extract_mod_name(path: &Path) -> Option<String> {
-    use std::fs::File;
-    use zip::ZipArchive;
-    use std::io::Read;
+    launcher::detection::inspect_mod(path).name
+}
 
-    let file = File::open(path).ok()?;
-    let mut archive = ZipArchive::new(file).ok()?;
-
-    // Fabric
-    if let Ok(mut fabric_file) = archive.by_name("fabric.mod.json") {
-        let mut content = String::new();
-        if fabric_file.read_to_string(&mut content).is_ok() {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                if let Some(name) = json.get("name").and_then(|v| v.as_str()) {
-                    return Some(name.to_string());
-                }
-            }
+fn manual_search_url(name: &str) -> String {
+    let mut encoded = String::new();
+    for byte in name.bytes() {
+        match byte {
+            b' ' => encoded.push('+'),
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => encoded.push(byte as char),
+            _ => encoded.push_str(&format!("%{:02X}", byte)),
         }
     }
+    format!("https://www.google.com/search?q=site:curseforge.com/minecraft/mc-mods+%22{}%22", encoded)
+}
 
-    // Forge / NeoForge
-    let toml_paths = ["META-INF/neoforge.mods.toml", "META-INF/mods.toml", "mods.toml", "neoforge.mods.toml"];
-    for toml_path in toml_paths {
-        if let Ok(mut toml_file) = archive.by_name(toml_path) {
-            let mut content = String::new();
-            if toml_file.read_to_string(&mut content).is_ok() {
-                if let Ok(toml_val) = content.parse::<toml::Value>() {
-                    if let Some(mods) = toml_val.get("mods").and_then(|v| v.as_array()) {
-                        if let Some(first_mod) = mods.first() {
-                            if let Some(name) = first_mod.get("displayName").and_then(|v| v.as_str()) {
-                                return Some(name.to_string());
-                            } else if let Some(mod_id) = first_mod.get("modId").and_then(|v| v.as_str()) {
-                                return Some(mod_id.to_string());
-                            }
-                        }
-                    }
-                }
-            }
-        }
+async fn save_generated_manifest(app: &AppHandle, game_dir: &Path, manifest: &ManifestV2) {
+    let path = game_dir.join("modlinker-manifest.json");
+    match serde_json::to_string_pretty(manifest) {
+        Ok(json) => match tokio::fs::write(&path, json).await {
+            Ok(()) => emit_progress(app, "building", &format!("📄 マニフェスト自動保存: {}", path.display()), 0.95),
+            Err(e) => emit_progress(app, "warning", &format!("⚠ 自動保存失敗: {}", e), 0.95),
+        },
+        Err(e) => emit_progress(app, "warning", &format!("⚠ マニフェストJSON生成失敗: {}", e), 0.95),
     }
-
-    // Older Forge
-    if let Ok(mut info_file) = archive.by_name("mcmod.info") {
-        let mut content = String::new();
-        if info_file.read_to_string(&mut content).is_ok() {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                if let Some(arr) = json.as_array() {
-                    if let Some(first) = arr.first() {
-                        if let Some(name) = first.get("name").and_then(|v| v.as_str()) {
-                            return Some(name.to_string());
-                        }
-                    }
-                } else if let Some(mod_list) = json.get("modList").and_then(|v| v.as_array()) {
-                    if let Some(first) = mod_list.first() {
-                        if let Some(name) = first.get("name").and_then(|v| v.as_str()) {
-                            return Some(name.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    None
 }
 
 async fn compute_sha512(path: &Path) -> Result<String, String> {
@@ -260,11 +209,28 @@ fn emit_progress(app: &AppHandle, stage: &str, message: &str, progress: f64) {
 // ── コマンド: マニフェスト生成 ─────────────────────────────
 
 #[tauri::command]
-async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>) -> Result<Vec<ModEntry>, String> {
+async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>, loader_override: Option<LoaderInfo>) -> Result<ManifestV2, String> {
     let game_dir = Path::new(&game_path);
     if !game_dir.exists() || !game_dir.is_dir() {
         return Err(format!("指定されたゲームディレクトリが無効です: {}", game_path));
     }
+    if let Some(loader) = &loader_override { loader.validate()?; }
+    let detection_dir = game_dir.to_path_buf();
+    let loader = if let Some(loader) = loader_override { Some(loader) } else {
+        tokio::task::spawn_blocking(move || launcher::detection::detect_loader(&detection_dir)).await.map_err(|e| e.to_string())?
+    };
+    if let Some(loader) = &loader {
+        emit_progress(&app, "scanning", &format!("ローダー検出: {} / Minecraft {}{}", loader.kind.as_str(), loader.mc_version, loader.loader_version.as_ref().map(|v| format!(" / {}", v)).unwrap_or_default()), 0.05);
+    } else {
+        emit_progress(&app, "scanning", "ローダーを特定できませんでした (必要なら手動指定できます)。", 0.05);
+    }
+    let tuning = loader.as_ref().map(|l| JvmTuning {
+        recommended_java: launcher::installer::recommended_java_for_mc(&l.mc_version),
+        gc: GcPolicy::Zgc,
+        memory_mb: 8192,
+        always_pre_touch: false,
+    });
+    let mut manifest = ManifestV2 { format_version: 2, created_by: Some("ModLinker 2.0.0".into()), loader, tuning, mods: Vec::new() };
 
     emit_progress(&app, "scanning", "対象フォルダをスキャン中...", 0.05);
 
@@ -279,7 +245,7 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
             .into_iter()
             .filter_map(|e| e.ok())
             .filter(|e| {
-                e.path().extension().map_or(false, |ext| {
+                e.path().extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
                     ext.eq_ignore_ascii_case("jar") || ext.eq_ignore_ascii_case("zip")
                 })
             })
@@ -290,8 +256,9 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
 
     let total_files = scan_targets.len();
     if total_files == 0 {
+        save_generated_manifest(&app, game_dir, &manifest).await;
         emit_progress(&app, "done", "対象ファイルが見つかりませんでした。", 1.0);
-        return Ok(Vec::new());
+        return Ok(manifest);
     }
 
     emit_progress(&app, "scanning", &format!("{} 個のファイルを検出。", total_files), 0.1);
@@ -319,7 +286,9 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
     emit_progress(&app, "hashing", &format!("{}/{} ハッシュ完了。", file_hashes.len(), total_files), 0.35);
 
     if file_hashes.is_empty() {
-        return Ok(Vec::new());
+        save_generated_manifest(&app, game_dir, &manifest).await;
+        emit_progress(&app, "done", "読み取れる対象ファイルがありませんでした。", 1.0);
+        return Ok(manifest);
     }
 
     let client = reqwest::Client::builder()
@@ -400,7 +369,6 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
     // ═══ マニフェスト構築 ═══
     emit_progress(&app, "building", "マニフェストを生成中...", 0.8);
 
-    let mut manifest: Vec<ModEntry> = Vec::new();
     for (file_name, target_dir, sha512, fingerprint) in &file_hashes {
         // 1. Modrinth でヒット?
         if let Some(version) = modrinth_result.get(sha512) {
@@ -409,10 +377,11 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
                 .map(|f| f.url.clone())
                 .or_else(|| version.files.first().map(|f| f.url.clone()));
 
-            manifest.push(ModEntry {
+            manifest.mods.push(ModEntry {
                 file_name: file_name.clone(),
                 target_dir: target_dir.clone(),
                 sha512: sha512.clone(),
+                sha1: None,
                 download_url,
                 project_name: version.name.clone(),
                 version_number: version.version_number.clone(),
@@ -427,10 +396,11 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
         if let Some(cf_file) = cf_result.get(fingerprint) {
             let page_url = cf_file.mod_id.map(|id| format!("https://www.curseforge.com/minecraft/mc-mods/{}", id));
 
-            manifest.push(ModEntry {
+            manifest.mods.push(ModEntry {
                 file_name: file_name.clone(),
                 target_dir: target_dir.clone(),
                 sha512: sha512.clone(),
+                sha1: None,
                 download_url: cf_file.download_url.clone(),
                 project_name: cf_file.display_name.clone(),
                 version_number: None,
@@ -451,13 +421,13 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
             Path::new(&file_name).file_stem().and_then(|s| s.to_str()).unwrap_or(&file_name).to_string()
         });
         
-        let search_query = format!("{} minecraft mod", display_name).replace(" ", "+");
-        let google_search_url = format!("https://www.google.com/search?q={}", search_query);
+        let google_search_url = manual_search_url(&display_name);
 
-        manifest.push(ModEntry {
+        manifest.mods.push(ModEntry {
             file_name: file_name.clone(),
             target_dir: target_dir.clone(),
             sha512: sha512.clone(),
+            sha1: None,
             download_url: None,
             project_name: None,
             version_number: None,
@@ -468,13 +438,7 @@ async fn sync_mods(app: AppHandle, game_path: String, cf_api_key: Option<String>
     }
 
     // ═══ 自動保存: ゲームディレクトリに manifest を書き出す ═══
-    let auto_save_path = game_dir.join("modlinker-manifest.json");
-    let json_str = serde_json::to_string_pretty(&manifest).unwrap_or_default();
-    if let Err(e) = tokio::fs::write(&auto_save_path, &json_str).await {
-        emit_progress(&app, "warning", &format!("⚠ 自動保存失敗: {}", e), 0.95);
-    } else {
-        emit_progress(&app, "building", &format!("📄 マニフェスト自動保存: {}", auto_save_path.display()), 0.95);
-    }
+    save_generated_manifest(&app, game_dir, &manifest).await;
 
     emit_progress(&app, "done", "マニフェスト生成完了", 1.0);
     Ok(manifest)
@@ -491,9 +455,10 @@ async fn check_sync_diff(app: AppHandle, game_path: String, manifest_json: Strin
     }
 
     let manifest_v2: ManifestV2 = ManifestV2::parse(&manifest_json)?;
-    let manifest = manifest_v2.mods;
+    let manifest = &manifest_v2.mods;
 
     if manifest.is_empty() {
+        if manifest_v2.loader.is_some() { emit_progress(&app, "done", "MODなし (ローダーはワンクリック同期で導入できます)。", 1.0); return Ok(Vec::new()); }
         return Err("マニフェストが空です。".into());
     }
 
@@ -504,19 +469,21 @@ async fn check_sync_diff(app: AppHandle, game_path: String, manifest_json: Strin
     for (i, entry) in manifest.iter().enumerate() {
         emit_progress(&app, "scanning", &format!("検証: {} ({}/{})", entry.file_name, i+1, total), 0.1 + (0.9 * (i as f64 / total as f64)));
 
-        let target_path = game_dir.join(&entry.target_dir).join(&entry.file_name);
+        let Some(target_path) = launcher::pipeline::target_path(game_dir, &entry.target_dir, &entry.file_name) else {
+            emit_progress(&app, "warning", &format!("不正な配置先をスキップ: {}", entry.file_name), 0.1 + (0.9 * (i as f64 / total as f64)));
+            diff_results.push(DiffEntry { file_name: entry.file_name.clone(), target_dir: entry.target_dir.clone(), action: "skip".into(), url: None, page_url: None, source: entry.source.clone(), sha512: Some(entry.sha512.clone()), sha1: entry.sha1.clone() });
+            continue;
+        };
         let mut needs_download = true;
         if target_path.exists() {
-            if let Ok(local_hash) = compute_sha512(&target_path).await {
-                if local_hash == entry.sha512 { needs_download = false; }
-            }
+            if launcher::pipeline::entry_hash_matches(&target_path, entry).await { needs_download = false; }
         }
 
         let action;
         if !needs_download {
             action = "up_to_date".to_string();
         } else if let Some(url) = &entry.download_url {
-            let is_official = url.contains("cdn.modrinth.com") || url.contains("edge.forgecdn.net") || url.contains("mediafilez.forgecdn.net");
+            let is_official = manifest::is_official_mod_url(url);
             if skip_r2 && !is_official {
                 action = "skip".to_string();
             } else {
@@ -535,7 +502,7 @@ async fn check_sync_diff(app: AppHandle, game_path: String, manifest_json: Strin
             url: entry.download_url.clone(),
             page_url: entry.page_url.clone(),
             source: entry.source.clone(),
-            sha512: Some(entry.sha512.clone()),
+            sha512: Some(entry.sha512.clone()), sha1: entry.sha1.clone(),
         });
     }
 
@@ -564,7 +531,8 @@ async fn execute_download(app: AppHandle, game_path: String, targets_json: Strin
         let progress = i as f64 / dl_count as f64;
         emit_progress(&app, "running", &format!("DL ({}/{}): {}", i+1, dl_count, target.file_name), progress);
 
-        let target_path = game_dir.join(&target.target_dir).join(&target.file_name);
+        let target_path = launcher::pipeline::target_path(game_dir, &target.target_dir, &target.file_name)
+            .ok_or_else(|| format!("不正な配置先: {}/{}", target.target_dir, target.file_name))?;
         if let Some(parent) = target_path.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(|e| format!("フォルダ作成失敗: {}", e))?;
         }
@@ -738,19 +706,23 @@ fn detect_manifest_info(manifest_json: String) -> Result<serde_json::Value, Stri
     let manual_targets: Vec<serde_json::Value> = m
         .mods
         .iter()
-        .filter(|e| e.download_url.is_none())
+        .filter(|e| e.download_url.is_none() && e.source != "local")
         .map(|e| {
             serde_json::json!({
                 "file_name": e.file_name,
                 "target_dir": e.target_dir,
                 "sha512": e.sha512,
+                "sha1": e.sha1,
+                "page_url": e.page_url,
             })
         })
         .collect();
+    let recommended_java = m.loader.as_ref().map(|l| launcher::installer::recommended_java_for_mc(&l.mc_version));
     Ok(serde_json::json!({
         "format_version": m.format_version,
         "loader": m.loader,
-        "tuning": m.tuning,
+        "tuning": m.tuning.as_ref().map(JvmTuning::sanitized),
+        "recommended_java": recommended_java,
         "mod_count": m.mods.len(),
         "manual_targets": manual_targets,
     }))
@@ -784,6 +756,7 @@ fn plan_jvm_args(
         Some(v) => serde_json::from_value(v).map_err(|e| format!("tuning の解析失敗: {}", e))?,
         None => Default::default(),
     };
+    let tuning = tuning.sanitized();
     let major = java_major.unwrap_or(tuning.recommended_java);
     Ok(jvm::build_jvm_plan(&tuning, major, zgc_enabled, jvm::physical_ram_mb()))
 }
@@ -798,8 +771,15 @@ fn plan_jvm_fallback(
         Some(v) => serde_json::from_value(v).map_err(|e| format!("tuning の解析失敗: {}", e))?,
         None => Default::default(),
     };
+    let tuning = tuning.sanitized();
     let major = java_major.unwrap_or(tuning.recommended_java);
     Ok(jvm::fallback_g1_plan(&tuning, major, jvm::physical_ram_mb()))
+}
+
+#[tauri::command]
+fn recommended_java_for_mc_cmd(mc_version: String) -> Result<u8, String> {
+    if !ManifestV2::validate_mc_version(&mc_version) { return Err(format!("不正な Minecraft バージョン形式: {}", mc_version)); }
+    Ok(launcher::installer::recommended_java_for_mc(&mc_version))
 }
 
 /// ローダーバージョン事前解決 (UI表示用)
@@ -818,12 +798,67 @@ async fn run_launcher_sync(
     manifest_json: String,
     options: LauncherSyncOptions,
 ) -> Result<launcher::pipeline::SyncSummary, String> {
-    let game_root = PathBuf::from(&game_path);
-    if !game_root.exists() || !game_root.is_dir() {
-        return Err(format!("指定されたゲームディレクトリが無効です: {}", game_path));
-    }
-    let manifest = ManifestV2::parse(&manifest_json)?;
+    let game_root = if game_path.trim().is_empty() { launcher::paths::official_game_root()? } else { PathBuf::from(&game_path) };
+    if game_root.exists() && !game_root.is_dir() { return Err(format!("指定されたゲームディレクトリが無効です: {}", game_root.display())); }
+    launcher::paths::ensure_game_root(&game_root)?;
+    let manifest = if manifest_json.trim().is_empty() && options.loader_override.is_some() { ManifestV2 { format_version: 2, ..Default::default() } } else { ManifestV2::parse(&manifest_json)? };
     launcher::pipeline::run_launcher_sync(app, game_root, manifest, options).await
+}
+
+/// UI が使う既定パス。公式ランチャーのデータと ModLinker 管理の起動構成は分離する。
+#[tauri::command]
+fn launcher_paths() -> Result<serde_json::Value, String> {
+    let game = launcher::paths::official_game_root()?;
+    let profiles = launcher::paths::ensure_default_profiles_root()?;
+    Ok(serde_json::json!({"game_root": game.to_string_lossy(), "profiles_root": profiles.to_string_lossy(), "official_exists": game.is_dir()}))
+}
+
+#[tauri::command]
+fn list_managed_profiles(profiles_root: Option<String>) -> Result<Vec<launcher::profiles::ManagedProfile>, String> {
+    let root = profiles_root.filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or(launcher::paths::ensure_default_profiles_root()?);
+    Ok(launcher::profiles::list_managed_profiles(&root))
+}
+
+fn find_managed_profile(game_dir: &str, profiles_root: Option<String>) -> Result<launcher::profiles::ManagedProfile, String> {
+    let root = profiles_root.filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or(launcher::paths::ensure_default_profiles_root()?);
+    let target = Path::new(game_dir);
+    launcher::profiles::list_managed_profiles(&root).into_iter().find(|p| Path::new(&p.game_dir) == target || std::fs::canonicalize(&p.game_dir).ok().zip(std::fs::canonicalize(target).ok()).is_some_and(|(a,b)| a == b)).ok_or_else(|| "管理対象の起動構成が見つかりません。".to_string())
+}
+
+#[tauri::command]
+fn register_profile_cmd(game_dir: String, profiles_root: Option<String>) -> Result<String, String> {
+    let mut profile = find_managed_profile(&game_dir, profiles_root)?;
+    launcher::profiles::register_managed_profile(&mut profile)
+}
+
+#[tauri::command]
+fn open_official_launcher_cmd(game_path: Option<String>) -> Result<(), String> {
+    launcher::paths::open_official_launcher(game_path.filter(|s| !s.trim().is_empty()).as_deref().map(Path::new))
+}
+
+#[tauri::command]
+fn launch_profile_cmd(game_dir: String, profiles_root: Option<String>) -> Result<serde_json::Value, String> {
+    let mut profile = find_managed_profile(&game_dir, profiles_root)?;
+    let mut pending = !profile.official_registered;
+    if pending && !launcher::profiles::check_launcher_running().running {
+        if launcher::profiles::register_managed_profile(&mut profile).is_ok() { pending = false; }
+    }
+    if !launcher::profiles::check_launcher_running().running && !pending {
+        let _ = launcher::profiles::mark_profile_used(Path::new(&profile.game_root), &profile.key);
+    }
+    launcher::paths::open_official_launcher(Some(Path::new(&profile.game_root)))?;
+    Ok(serde_json::json!({"name": profile.name, "pending": pending}))
+}
+
+#[tauri::command]
+fn open_profile_folder_cmd(game_dir: String, profiles_root: Option<String>) -> Result<(), String> {
+    let profile = find_managed_profile(&game_dir, profiles_root)?;
+    launcher::paths::open_folder(Path::new(&profile.game_dir))
+}
+
+#[tauri::command]
+async fn import_pack_file(app: AppHandle, path: String, cf_api_key: Option<String>) -> Result<launcher::packs::ImportedPack, String> {
+    launcher::packs::import_pack(&app, Path::new(&path), cf_api_key.as_deref()).await
 }
 
 /// ダウンロードフォルダ解決 (設定 > ブラウザPreferences > OS標準)
@@ -907,6 +942,17 @@ async fn place_files_from_paths(
     watcher::place_files(path_bufs, targets, PathBuf::from(dest_root)).await
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_search_is_scoped_and_url_encoded() {
+        assert_eq!(manual_search_url("Example Mod"), "https://www.google.com/search?q=site:curseforge.com/minecraft/mc-mods+%22Example+Mod%22");
+        assert_eq!(manual_search_url("A&B"), "https://www.google.com/search?q=site:curseforge.com/minecraft/mc-mods+%22A%26B%22");
+    }
+}
+
 // ── エントリポイント ─────────────────────────────────────
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -933,8 +979,16 @@ pub fn run() {
             resolve_java,
             plan_jvm_args,
             plan_jvm_fallback,
+            recommended_java_for_mc_cmd,
             resolve_loader_version,
             run_launcher_sync,
+            launcher_paths,
+            list_managed_profiles,
+            register_profile_cmd,
+            open_official_launcher_cmd,
+            launch_profile_cmd,
+            open_profile_folder_cmd,
+            import_pack_file,
             resolve_download_dir_cmd,
             start_download_watcher,
             stop_download_watcher,
