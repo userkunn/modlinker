@@ -1,19 +1,21 @@
 // ═══════════════════════════════════════════════════════════
 //  ModLinker – Frontend Logic (Vanilla JS, Tauri v2 API)
 // ═══════════════════════════════════════════════════════════
+import { manifestMods, hasManifest, loaderLabel, manualLoaderOverride } from "./manifest-utils.js";
+
 window.addEventListener("error", (e) => {
   const title = document.getElementById("header-title-text");
   if (title) title.textContent = "Error: " + e.message;
-  fetch('http://localhost:9999', { method: 'POST', body: "ERROR: " + e.message + "\nFile: " + e.filename + "\nLine: " + e.lineno + "\nCol: " + e.colno + "\nStack: " + (e.error && e.error.stack) }).catch(err => console.error(err));
+  console.error(e.error || e.message);
 });
 window.addEventListener("unhandledrejection", (e) => {
   const title = document.getElementById("header-title-text");
   if (title) title.textContent = "Rejection: " + e.reason;
-  fetch('http://localhost:9999', { method: 'POST', body: "REJECTION: " + e.reason }).catch(err => console.error(err));
+  console.error(e.reason);
 });
-const invoke = window.__TAURI__?.core?.invoke;
-const listen = window.__TAURI__?.event?.listen;
-const open = window.__TAURI__?.dialog?.open;
+const invoke = window.__TAURI__?.core?.invoke || (async () => { throw new Error("この機能は ModLinker デスクトップアプリで利用できます。"); });
+const listen = window.__TAURI__?.event?.listen || (async () => () => {});
+const open = window.__TAURI__?.dialog?.open || (async () => { throw new Error("ファイル選択は ModLinker デスクトップアプリで利用できます。"); });
 const readTextFile = window.__TAURI__?.fs?.readTextFile;
 
 // ── DOM要素 ──
@@ -44,15 +46,22 @@ let startGenerateBtn, saveManifestBtn;
 
 // 共通
 let progressBar, progressLabel, progressPercent;
-let logConsoleSync, logConsoleGenerate, clearLogBtnSync, clearLogBtnGenerate;
+let logConsoleSync, logConsoleGenerate, logConsoleLauncher, clearLogBtnSync, clearLogBtnGenerate;
 let resultsTbody, resultsSection, resultsStats, modCountBadge;
 let statusIndicator, exportManifestBtn;
 
 // ── 状態 ──
 let isProcessing = false;
 let currentMode = 'sync'; // 'sync' | 'generate'
-let lastManifest = [];
+let lastManifest = null;
 let loadedManifestContent = "";
+let defaultGameRoot = "";
+let defaultProfilesRoot = "";
+let managedProfiles = [];
+let importedPack = null;
+let packStagingId = null;
+let packSource = null;
+let packImportSequence = 0;
 
 // ── 初期化 ──
 window.addEventListener("DOMContentLoaded", async () => {
@@ -98,6 +107,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   progressPercent = document.getElementById("progress-percent");
   logConsoleSync = document.getElementById("log-console-sync");
   logConsoleGenerate = document.getElementById("log-console-generate");
+  logConsoleLauncher = document.getElementById("log-console-launcher");
   clearLogBtnSync = document.getElementById("clear-log-btn-sync");
   clearLogBtnGenerate = document.getElementById("clear-log-btn-generate");
 
@@ -185,6 +195,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   // 動的テキストの更新用（モード切替時などに再適用する場合）
   function updateDynamicTexts() {
     updateThemeUI(document.documentElement.classList.contains("theme-light"));
+    if (loadedManifestContent.trim()) refreshSyncLoaderHint();
+    if (managedProfiles.length) renderManagedProfiles();
+    const generatedLoader = document.getElementById("generated-loader-value");
+    if (generatedLoader && lastManifest) generatedLoader.textContent = lastManifest.loader ? loaderLabel(lastManifest.loader) : (window.i18n?.t("generate.loader_not_detected") || "ローダー未検出");
     if (executeDownloadBtn) {
       const dlCount = currentDiffTargets ? currentDiffTargets.filter(d => d.action === "download").length : 0;
       const manualCount = typeof currentManualTargets !== 'undefined' ? currentManualTargets.length : 0;
@@ -201,13 +215,15 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   // ── テーマ初期化（最優先） ──
   const savedTheme = localStorage.getItem("theme");
-  const isLight = savedTheme ? (savedTheme === "light") : true;
+  const isLight = savedTheme ? (savedTheme === "light") : false;
   if (isLight) {
     document.documentElement.classList.add("theme-light");
   } else {
     document.documentElement.classList.remove("theme-light");
   }
+  document.documentElement.classList.toggle("dark", !isLight);
   updateThemeUI(isLight);
+  initializeWorkspacePaths();
 
   // ── イベントリスナー登録（nullガード付き） ──
   if (navModeSync) navModeSync.addEventListener("click", () => switchMode("sync"));
@@ -217,14 +233,24 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (navAboutBtn) navAboutBtn.addEventListener("click", () => switchMode("docs"));
 
   if (browseBtn) browseBtn.addEventListener("click", handleBrowse);
+  if (gamePathInput) gamePathInput.addEventListener("change", () => localStorage.setItem("game_path", gamePathInput.value.trim()));
+  window.addEventListener("modlinker:action", (e) => { if (e.detail === "open-official") openOfficialLauncher(); if (e.detail === "import-pack") { switchMode("launcher"); handlePackBrowse(); } });
+  document.addEventListener("click", (e) => { const btn = e.target.closest("[data-action]"); if (btn) { if (btn.dataset.action === "open-official") openOfficialLauncher(); if (btn.dataset.action === "import-pack") { switchMode("launcher"); handlePackBrowse(); } } });
   if (browseManifestBtn) browseManifestBtn.addEventListener("click", handleBrowseManifest);
   if (manifestInput) manifestInput.addEventListener("click", handleBrowseManifest);
+  const syncLauncherBtn = document.getElementById("sync-launcher-btn");
+  if (syncLauncherBtn) syncLauncherBtn.addEventListener("click", openLauncherFromSync);
   if (clearLogBtnSync) clearLogBtnSync.addEventListener("click", () => clearLog("sync"));
   if (clearLogBtnGenerate) clearLogBtnGenerate.addEventListener("click", () => clearLog("generate"));
+  const clearLogBtnLauncher = document.getElementById("clear-log-btn-launcher");
+  if (clearLogBtnLauncher) clearLogBtnLauncher.addEventListener("click", () => clearLog("launcher"));
   if (exportManifestBtn) exportManifestBtn.addEventListener("click", handleExportManifest);
   if (saveManifestBtn) saveManifestBtn.addEventListener("click", handleSaveManifest);
 
   if (startGenerateBtn) startGenerateBtn.addEventListener("click", handleGenerateManifest);
+  const generateLoaderKind = document.getElementById("generate-loader-kind");
+  if (generateLoaderKind) generateLoaderKind.addEventListener("change", updateGenerateLoaderControls);
+  updateGenerateLoaderControls();
   if (startDiffBtn) startDiffBtn.addEventListener("click", handleCheckDiff);
   if (executeDownloadBtn) executeDownloadBtn.addEventListener("click", handleExecuteDownload);
   if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleTheme);
@@ -360,6 +386,7 @@ function switchMode(mode) {
   }
 
   currentMode = mode;
+  document.body.dataset.mode = mode;
 
   navModeSync.classList.toggle("active", mode === "sync");
   navModeGenerate.classList.toggle("active", mode === "generate");
@@ -412,6 +439,7 @@ function switchMode(mode) {
 function toggleTheme() {
   const isLight = document.documentElement.classList.toggle("theme-light");
   localStorage.setItem("theme", isLight ? "light" : "dark");
+  document.documentElement.classList.toggle("dark", !isLight);
   updateThemeUI(isLight);
 }
 function updateThemeUI(isLight) {
@@ -451,7 +479,7 @@ async function handleBrowse() {
       directory: true, multiple: false,
       title: "ゲームディレクトリ (.minecraft 等) を選択",
     });
-    if (selected) gamePathInput.value = selected;
+    if (selected) { gamePathInput.value = selected; localStorage.setItem("game_path", selected); }
   } catch (err) {
     addLog(`フォルダ選択エラー: ${err}`, "error");
   }
@@ -470,10 +498,49 @@ async function handleBrowseManifest() {
       loadedManifestContent = content;
       manifestInput.value = selected;
       addLog(`マニフェストファイルを読み込みました: ${selected}`, "info");
+      await refreshSyncLoaderHint();
     }
   } catch (err) {
     addLog(`ファイル読み込みエラー: ${err}`, "error");
   }
+}
+
+async function refreshSyncLoaderHint() {
+  const hint = document.getElementById("sync-loader-hint");
+  const text = document.getElementById("sync-loader-hint-text");
+  if (!hint || !text) return;
+  hint.style.display = "none";
+  const content = loadedManifestContent.trim();
+  if (!content) return;
+  try {
+    const info = await invoke("detect_manifest_info", { manifestJson: content });
+    if (loadedManifestContent.trim() !== content) return;
+    if (info.loader) {
+      text.textContent = window.i18n?.t("sync.loader_hint", [loaderLabel(info.loader)]) || `ローダー: ${loaderLabel(info.loader)}`;
+      hint.style.display = "flex";
+    }
+  } catch (_) { /* 差分チェック側でエラーを表示 */ }
+}
+
+function openLauncherFromSync() {
+  if (!loadedManifestContent.trim()) return;
+  resetImportedPack();
+  launcherManifestContent = loadedManifestContent;
+  launcherDetected = null;
+  if (launcherDetectBox) launcherDetectBox.style.display = "none";
+  const overrideGroup = document.getElementById("loader-override-group");
+  if (overrideGroup) overrideGroup.style.display = "flex";
+  if (launcherManifestInput) launcherManifestInput.value = manifestInput?.value || "";
+  switchMode("launcher");
+  detectManifest();
+}
+
+function updateGenerateLoaderControls() {
+  const kind = document.getElementById("generate-loader-kind")?.value || "auto";
+  const mc = document.getElementById("generate-loader-mc");
+  const version = document.getElementById("generate-loader-version");
+  if (mc) mc.disabled = kind === "auto";
+  if (version) version.disabled = kind === "auto" || kind === "vanilla";
 }
 
 // ── マニフェスト生成 (スキャン) ──
@@ -482,6 +549,16 @@ async function handleGenerateManifest() {
   if (!gamePath) {
     addLog("⚠ ゲームディレクトリを入力してください。", "warning");
     gamePathInput.focus();
+    return;
+  }
+
+  const loaderKind = document.getElementById("generate-loader-kind");
+  const loaderMc = document.getElementById("generate-loader-mc");
+  const loaderVersion = document.getElementById("generate-loader-version");
+  const loaderOverride = manualLoaderOverride(loaderKind?.value, loaderMc?.value, loaderVersion?.value);
+  if (loaderOverride && !loaderOverride.mc_version) {
+    addLog("⚠ MCバージョンを入力してください (例: 1.21.1)。", "warning");
+    loaderMc?.focus();
     return;
   }
 
@@ -497,26 +574,29 @@ async function handleGenerateManifest() {
   try {
     const manifest = await invoke("sync_mods", {
       gamePath: gamePath,
-      cfApiKey: cfKey || null
+      cfApiKey: cfKey || null,
+      loaderOverride,
     });
 
     // R2設定があれば、API未登録(unknown)なMODをR2へ自動アップロード
     const r2Config = await getR2Config();
+    let uploaded = false;
     if (r2Config && r2Config.account_id && r2Config.bucket && r2Config.access_key && r2Config.secret_key) {
-      for (let i = 0; i < manifest.length; i++) {
-        const mod = manifest[i];
+      const mods = manifestMods(manifest);
+      for (const mod of mods) {
         if (mod.source === "unknown" && !mod.download_url) {
           const separator = gamePath.includes("\\") ? "\\" : "/";
           let dir = mod.target_dir.replace(/^[\/\\]+/, "");
-          const filePath = `${gamePath}${separator}${dir}${separator}${mod.file_name}`;
+          const filePath = `${gamePath.replace(/[\\/]+$/, "")}${separator}${dir}${separator}${mod.file_name}`;
           
           addLog(`API未登録MODをR2へ自動アップロードします: ${mod.file_name}`, "info");
           try {
             const publicUrl = await invoke("upload_to_r2", {
               filePath: filePath
             });
-            manifest[i].download_url = publicUrl;
-            manifest[i].source = "manual"; // R2からのダウンロード(manual)扱いに変更
+            mod.download_url = publicUrl;
+            mod.source = "manual"; // R2からのダウンロード(manual)扱いに変更
+            uploaded = true;
             addLog(`✔ R2アップロード完了: ${publicUrl}`, "success");
           } catch (r2Err) {
             addLog(`✘ R2アップロード失敗 (${mod.file_name}): ${r2Err}`, "error");
@@ -529,6 +609,12 @@ async function handleGenerateManifest() {
     renderResults(manifest);
     loadedManifestContent = JSON.stringify(manifest, null, 2);
     manifestInput.value = "(自動生成されたマニフェスト)";
+    await refreshSyncLoaderHint();
+    if (uploaded) {
+      const separator = gamePath.includes("\\") ? "\\" : "/";
+      const path = `${gamePath.replace(/[\\/]+$/, "")}${separator}modlinker-manifest.json`;
+      await invoke("save_manifest_to_file", { path, content: loadedManifestContent });
+    }
 
     // ブラウザを開くプロンプトはダウンロード時のみ表示するため、ここでは何もしない
   } catch (err) {
@@ -767,7 +853,8 @@ function updateStatusDot(stage) {
 // ── ログ関連 ──
 function getActiveLogConsole() {
   if (currentMode === "generate") return logConsoleGenerate;
-  return logConsoleSync; // sync, settings どちらもsync側に出す
+  if (currentMode === "launcher") return logConsoleLauncher;
+  return logConsoleSync;
 }
 
 function addLog(message, level = "info") {
@@ -784,7 +871,7 @@ function addLog(message, level = "info") {
 }
 
 function clearLog(target) {
-  const console = target === "generate" ? logConsoleGenerate : logConsoleSync;
+  const console = target === "generate" ? logConsoleGenerate : target === "launcher" ? logConsoleLauncher : logConsoleSync;
   if (!console) return;
   console.innerHTML = "";
   const entry = document.createElement("div");
@@ -805,7 +892,8 @@ function stageToLogLevel(stage) {
 
 // ── 結果テーブル描画 ──
 function renderResults(manifest) {
-  if (!manifest || manifest.length === 0) {
+  const mods = manifestMods(manifest);
+  if (!hasManifest(manifest)) {
     resultsSection.style.display = "none";
     modCountBadge.textContent = "0 Files";
     return;
@@ -813,12 +901,16 @@ function renderResults(manifest) {
 
   resultsSection.style.display = "block";
   resultsTbody.innerHTML = "";
+  const generatedLoader = document.getElementById("generated-loader-value");
+  if (generatedLoader) {
+    generatedLoader.textContent = manifest.loader ? loaderLabel(manifest.loader) : (window.i18n?.t("generate.loader_not_detected") || "ローダー未検出");
+  }
 
-  const modrinthCount = manifest.filter(m => m.source === "modrinth").length;
-  const cfCount = manifest.filter(m => m.source === "curseforge").length;
-  const manualCount = manifest.filter(m => m.source === "manual").length;
-  const unknownCount = manifest.filter(m => m.source === "unknown").length;
-  modCountBadge.textContent = `${manifest.length} Files`;
+  const modrinthCount = mods.filter(m => m.source === "modrinth").length;
+  const cfCount = mods.filter(m => m.source === "curseforge").length;
+  const manualCount = mods.filter(m => m.source === "manual").length;
+  const unknownCount = mods.filter(m => m.source === "unknown").length;
+  modCountBadge.textContent = `${mods.length} Files`;
 
   resultsStats.innerHTML = `
     <div class="stat-item">
@@ -843,7 +935,7 @@ function renderResults(manifest) {
     </div>
   `;
 
-  for (const mod of manifest) {
+  for (const mod of mods) {
     const tr = document.createElement("tr");
     const sourceBadge = makeSourceBadge(mod.source);
 
@@ -894,7 +986,7 @@ async function handleR2UploadUnknowns() {
     return;
   }
 
-  const unknowns = lastManifest.filter(m => m.source === "unknown");
+  const unknowns = manifestMods(lastManifest).filter(m => m.source === "unknown" && !m.download_url);
   if (unknowns.length === 0) return;
 
   const btn = document.querySelector("#r2-upload-actions button");
@@ -906,11 +998,12 @@ async function handleR2UploadUnknowns() {
       const mod = unknowns[i];
       if (btn) btn.textContent = window.i18n ? window.i18n.t("r2_upload.uploading", [i + 1, unknowns.length]) : `アップロード中... (${i+1}/${unknowns.length})`;
       
-      const filePath = `${gamePath}\\${mod.target_dir}\\${mod.file_name}`;
+      const separator = gamePath.includes("\\") ? "\\" : "/";
+      const filePath = `${gamePath.replace(/[\\/]+$/, "")}${separator}${mod.target_dir}${separator}${mod.file_name}`;
       try {
         const publicUrl = await invoke("upload_to_r2", { filePath });
         mod.download_url = publicUrl;
-        mod.source = "unknown"; // r2にしてもいいが、一応unknownのままURLを付与
+        mod.source = "manual";
         successCount++;
       } catch (e) {
         addLog(`✘ ${mod.file_name}: ${e}`, "error");
@@ -918,8 +1011,10 @@ async function handleR2UploadUnknowns() {
     }
     
     // マニフェスト再保存
-    const autoSavePath = `${gamePath}\\modlinker-manifest.json`;
-    await invoke("save_manifest_to_file", { path: autoSavePath, content: JSON.stringify(lastManifest, null, 2) });
+    const separator = gamePath.includes("\\") ? "\\" : "/";
+    const autoSavePath = `${gamePath.replace(/[\\/]+$/, "")}${separator}modlinker-manifest.json`;
+    loadedManifestContent = JSON.stringify(lastManifest, null, 2);
+    await invoke("save_manifest_to_file", { path: autoSavePath, content: loadedManifestContent });
     
     addLog(window.i18n ? window.i18n.t("r2_upload.done", [successCount]) : `✔ ${successCount} 個のMODをR2にアップロードしました。`, "success");
     
@@ -934,7 +1029,7 @@ async function handleR2UploadUnknowns() {
 
 // ── マニフェスト保存・エクスポート ──
 async function handleSaveManifest() {
-  if (!lastManifest || lastManifest.length === 0) {
+  if (!hasManifest(lastManifest)) {
     addLog("⚠ 保存するマニフェストがありません。", "warning");
     return;
   }
@@ -955,7 +1050,7 @@ async function handleSaveManifest() {
 }
 
 function handleExportManifest() {
-  if (!lastManifest || lastManifest.length === 0) {
+  if (!hasManifest(lastManifest)) {
     addLog("⚠ エクスポートするマニフェストがありません。", "warning");
     return;
   }
@@ -968,7 +1063,7 @@ function handleExportManifest() {
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 
@@ -1004,7 +1099,7 @@ let launcherManifestInput, launcherBrowseBtn, profileNameInput;
 let launcherDetectBox, detectLoaderValue, detectMcValue, detectJavaValue, detectModsValue;
 let zgcToggleCheckbox, jvmPlanPreview, jvmPlanArgs;
 let startLauncherSyncBtn, launcherSummarySection, launcherSummaryBody;
-let selectedMemoryMb = 8192;
+let selectedMemoryMb = null;
 
 // 待機モーダル
 let watchModal, watchPhaseBadge, watchTargetList, watchDirPath, watchChangeDirBtn;
@@ -1022,6 +1117,7 @@ let watchSession = {
 // ランチャー状態
 let launcherManifestContent = "";
 let launcherDetected = null; // detect_manifest_info の結果
+let manualRecommendedJava = null;
 
 // ── ナビ統合: switchMode に launcher を追加 ──
 const _origSwitchMode = switchMode;
@@ -1034,6 +1130,7 @@ switchMode = function (mode) {
       prevPanel.style.display = "none";
     }
     currentMode = mode;
+    document.body.dataset.mode = mode;
     navModeSync.classList.remove("active");
     navModeGenerate.classList.remove("active");
     navSettingsBtn.classList.remove("active");
@@ -1045,8 +1142,8 @@ switchMode = function (mode) {
     targetPanel.classList.add("active");
     targetPanel.style.display = "block";
 
-    headerTitleText.removeAttribute("data-i18n");
-    headerTitleText.textContent = window.i18n ? window.i18n.t("header.launcher_title") : "ワンクリック同期 (公式ランチャー連携)";
+    headerTitleText.setAttribute("data-i18n", "header.launcher_title");
+    headerTitleText.textContent = window.i18n ? window.i18n.t("header.launcher_title") : "パックと起動構成";
 
     const commonGameDir = document.getElementById("common-game-dir");
     const progressSection = document.getElementById("progress-section");
@@ -1056,6 +1153,7 @@ switchMode = function (mode) {
     resultsSection.style.display = "none";
     if (diffSection) diffSection.style.display = "none";
     if (manualDlSection) manualDlSection.style.display = "none";
+    refreshManagedProfiles();
     return;
   }
   // 既存のモード切替 (ランチャーnavを必ず消す)
@@ -1101,7 +1199,20 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (launcherBrowseBtn) launcherBrowseBtn.addEventListener("click", handleLauncherBrowseManifest);
   if (launcherManifestInput) launcherManifestInput.addEventListener("click", handleLauncherBrowseManifest);
   if (startLauncherSyncBtn) startLauncherSyncBtn.addEventListener("click", handleLauncherSync);
+  document.getElementById("launcher-pack-browse-btn")?.addEventListener("click", handlePackBrowse);
+  document.getElementById("launcher-prism-folder-btn")?.addEventListener("click", handlePrismFolder);
+  document.getElementById("launcher-open-official-btn")?.addEventListener("click", openOfficialLauncher);
+  document.getElementById("refresh-profiles-btn")?.addEventListener("click", refreshManagedProfiles);
+  document.getElementById("profiles-root-browse-btn")?.addEventListener("click", browseProfilesRoot);
+  document.getElementById("profiles-root-reset-btn")?.addEventListener("click", resetProfilesRoot);
+  document.getElementById("profiles-root-input")?.addEventListener("change", (e) => { localStorage.setItem("profiles_root", e.target.value.trim()); refreshManagedProfiles(); });
+  document.getElementById("managed-profiles-list")?.addEventListener("click", (e) => { const btn = e.target.closest("[data-profile-action]"); if (!btn) return; const dir = btn.dataset.dir; if (btn.dataset.profileAction === "launch") launchManagedProfile(dir); if (btn.dataset.profileAction === "folder") openProfileFolder(dir); if (btn.dataset.profileAction === "register") registerManagedProfile(dir); });
   if (zgcToggleCheckbox) zgcToggleCheckbox.addEventListener("change", refreshJvmPreview);
+  const manualKind = document.getElementById("loader-kind-select");
+  const manualMc = document.getElementById("loader-mc-version-input");
+  if (manualKind) manualKind.addEventListener("change", () => { updateManualLoaderControls(); refreshManualJava(); });
+  if (manualMc) manualMc.addEventListener("change", refreshManualJava);
+  updateManualLoaderControls();
   if (watchCancelBtn) watchCancelBtn.addEventListener("click", cancelWatch);
   if (watchDoneBtn) watchDoneBtn.addEventListener("click", closeWatchModal);
   if (watchChangeDirBtn) watchChangeDirBtn.addEventListener("click", changeWatchDir);
@@ -1138,6 +1249,10 @@ window.addEventListener("DOMContentLoaded", async () => {
       addLog(message, phase === "done" ? "success" : phase === "error" ? "error" : "progress");
       updateStatusDot(phase === "done" ? "done" : phase === "error" ? "error" : "running");
     });
+    await listen("installer-progress", (event) => {
+      const { stage, message } = event.payload;
+      addLog(message, stage === "done" ? "success" : stage === "error" ? "error" : "progress");
+    });
     await listen("watcher-progress", (event) => {
       handleWatcherProgress(event.payload);
     });
@@ -1158,6 +1273,101 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
+function T(key, fallback) { const value = window.i18n?.t(key); return value && value !== key ? value : fallback; }
+
+async function initializeWorkspacePaths() {
+  if (gamePathInput && !gamePathInput.value) gamePathInput.value = localStorage.getItem("game_path") || "";
+  const savedProfilesRoot = document.getElementById("profiles-root-input");
+  if (savedProfilesRoot && !savedProfilesRoot.value) savedProfilesRoot.value = localStorage.getItem("profiles_root") || "";
+  try {
+    const paths = await invoke("launcher_paths");
+    defaultGameRoot = paths.game_root || "";
+    defaultProfilesRoot = paths.profiles_root || "";
+    if (gamePathInput && !gamePathInput.value) gamePathInput.value = localStorage.getItem("game_path") || defaultGameRoot;
+    const root = document.getElementById("profiles-root-input");
+    if (root && !root.value) root.value = localStorage.getItem("profiles_root") || defaultProfilesRoot;
+    refreshManagedProfiles();
+  } catch (_) { /* Browser preview has no native Tauri commands. */ }
+}
+
+function profilesRootValue() { return document.getElementById("profiles-root-input")?.value.trim() || null; }
+
+async function browseProfilesRoot() {
+  try { const selected = await open({ directory: true, multiple: false, title: T("launcher.profiles_root", "起動構成の保存先") }); if (selected) { const field = document.getElementById("profiles-root-input"); if (field) field.value = selected; localStorage.setItem("profiles_root", selected); refreshManagedProfiles(); } } catch (e) { addLog(String(e), "error"); }
+}
+
+function resetProfilesRoot() { const field = document.getElementById("profiles-root-input"); if (field) field.value = defaultProfilesRoot; localStorage.removeItem("profiles_root"); refreshManagedProfiles(); }
+
+async function openOfficialLauncher() {
+  try { await invoke("open_official_launcher_cmd", { gamePath: null }); addLog(T("launcher.opened", "公式 Minecraft ランチャーを開きました。ログイン後、ここでパックとMODを管理できます。"), "success"); }
+  catch (e) { addLog(`${T("launcher.open_failed", "公式ランチャーを開けませんでした。")}: ${e}`, "warning"); }
+}
+
+async function refreshManagedProfiles() {
+  if (!window.__TAURI__) return;
+  try { managedProfiles = await invoke("list_managed_profiles", { profilesRoot: profilesRootValue() }); renderManagedProfiles(); } catch (e) { if (currentMode === "launcher") addLog(String(e), "warning"); }
+}
+
+function renderManagedProfiles() {
+  const list = document.getElementById("managed-profiles-list");
+  if (!list) return;
+  if (!managedProfiles.length) { list.innerHTML = `<p class="profiles-empty">${escapeHtml(T("profiles.empty", "まだ起動構成がありません。パックを読み込むか、上で作成してください。"))}</p>`; return; }
+  list.innerHTML = managedProfiles.map(p => `<div class="profile-item"><div class="profile-item-info"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(loaderLabel(p.loader) || p.version_id)} · ${escapeHtml(p.game_dir)}</small></div><button class="btn-ghost profile-play" data-profile-action="launch" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost" data-profile-action="folder" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${!p.official_registered ? `<button class="btn-ghost" data-profile-action="register" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}</div>`).join("");
+}
+
+async function registerManagedProfile(gameDir) {
+  try { await invoke("register_profile_cmd", { gameDir, profilesRoot: profilesRootValue() }); addLog(T("profiles.registered", "公式ランチャーに起動構成を登録しました。"), "success"); refreshManagedProfiles(); }
+  catch (e) { addLog(`${T("profiles.register_failed", "登録できませんでした。公式ランチャーを終了して再試行してください。")}: ${e}`, "warning"); }
+}
+
+async function launchManagedProfile(gameDir) {
+  try { const result = await invoke("launch_profile_cmd", { gameDir, profilesRoot: profilesRootValue() }); addLog(result.pending ? T("profiles.launch_pending", "公式ランチャーを開きました。登録が保留中の場合は、終了後に再登録してください。") : T("profiles.launch_hint", "公式ランチャーで起動構成「{0}」を選び、プレイを押してください。").replace("{0}", result.name), result.pending ? "warning" : "success"); refreshManagedProfiles(); }
+  catch (e) { addLog(`${T("launcher.open_failed", "公式ランチャーを開けませんでした。")}: ${e}`, "warning"); }
+}
+
+async function openProfileFolder(gameDir) { try { await invoke("open_profile_folder_cmd", { gameDir, profilesRoot: profilesRootValue() }); } catch (e) { addLog(String(e), "warning"); } }
+
+function resetImportedPack() { packImportSequence++; importedPack = null; packStagingId = null; packSource = null; const status = document.getElementById("pack-status"); if (status) { status.textContent = ""; status.classList.remove("error"); } const manual = document.getElementById("pack-manual"); if (manual) manual.innerHTML = ""; }
+
+async function handlePackBrowse() {
+  try { const selected = await open({ directory: false, multiple: false, filters: [{ name: "Prism / CurseForge / Modrinth / ModLinker", extensions: ["zip", "mrpack", "json"] }], title: T("pack.choose", "パックを選択") }); if (selected) await importPack(selected); } catch (e) { addLog(String(e), "warning"); }
+}
+
+async function handlePrismFolder() {
+  try { const selected = await open({ directory: true, multiple: false, title: T("pack.prism_folder", "Prism フォルダを選択") }); if (selected) await importPack(selected); } catch (e) { addLog(String(e), "warning"); }
+}
+
+async function importPack(path) {
+  const status = document.getElementById("pack-status");
+  const previousName = importedPack?.name;
+  resetImportedPack();
+  const sequence = packImportSequence;
+  launcherManifestContent = ""; launcherDetected = null;
+  if (launcherManifestInput) launcherManifestInput.value = "";
+  if (launcherDetectBox) launcherDetectBox.style.display = "none";
+  if (profileNameInput && previousName && profileNameInput.value.trim() === previousName) profileNameInput.value = "";
+  try {
+    if (status) { status.classList.remove("error"); status.textContent = T("pack.loading", "パックを解析中..."); }
+    const pack = await invoke("import_pack_file", { path, cfApiKey: getCfApiKey() || null });
+    if (sequence !== packImportSequence) return;
+    importedPack = pack; packStagingId = pack.staging_id; packSource = pack.format;
+    launcherManifestContent = JSON.stringify(pack.manifest); launcherDetected = null;
+    if (launcherManifestInput) launcherManifestInput.value = path;
+    if (profileNameInput && !profileNameInput.value.trim()) profileNameInput.value = pack.name;
+    if (status) status.textContent = `${pack.name} · ${pack.format} · ${pack.manifest.mods.length} MOD`;
+    renderPackManual(pack.manual || []);
+    for (const warning of pack.warnings || []) addLog(warning, "warning");
+    await detectManifest();
+  } catch (e) { if (sequence !== packImportSequence) return; if (status) { status.classList.add("error"); status.textContent = String(e); } addLog(String(e), "error"); }
+}
+
+function renderPackManual(manual) {
+  const list = document.getElementById("pack-manual");
+  if (!list) return;
+  list.innerHTML = manual.map(m => `<div><button class="btn-ghost" data-pack-url="${escapeHtml(m.page_url || "")}" ${m.page_url ? "" : "disabled"}>${escapeHtml(m.file_name)} · ${escapeHtml(T("pack.manual", "手動DL"))}</button></div>`).join("");
+  list.querySelectorAll("[data-pack-url]").forEach(btn => btn.addEventListener("click", () => { if (btn.dataset.packUrl) invoke("open_browser", { url: btn.dataset.packUrl }).catch(e => addLog(String(e), "warning")); }));
+}
+
 // マニフェスト選択 (ランチャーパネル)
 async function handleLauncherBrowseManifest() {
   try {
@@ -1168,7 +1378,10 @@ async function handleLauncherBrowseManifest() {
     });
     if (selected) {
       const content = await invoke("read_file_content", { path: selected });
+      resetImportedPack();
       launcherManifestContent = content;
+      launcherDetected = null;
+      launcherDetectBox.style.display = "none";
       launcherManifestInput.value = selected;
       addLog(`マニフェストを読み込みました: ${selected}`, "info");
       await detectManifest();
@@ -1180,67 +1393,98 @@ async function handleLauncherBrowseManifest() {
 
 // マニフェスト検出 (ローダー/バージョン/MOD数)
 async function detectManifest() {
-  if (!launcherManifestContent.trim()) return;
+  const content = launcherManifestContent.trim();
+  if (!content) return;
   try {
-    const info = await invoke("detect_manifest_info", { manifestJson: launcherManifestContent });
+    const info = await invoke("detect_manifest_info", { manifestJson: content });
+    if (launcherManifestContent.trim() !== content) return;
     launcherDetected = info;
 
     launcherDetectBox.style.display = "flex";
     const loader = info.loader;
-    detectLoaderValue.textContent = loader
-      ? ({ fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", vanilla: "Vanilla" }[loader.kind] || loader.kind)
-      : (window.i18n?.t("launcher.no_loader") || "指定なし (MOD同期のみ)");
+    detectLoaderValue.textContent = loader ? loaderLabel({ kind: loader.kind }) : (window.i18n?.t("launcher.no_loader") || "指定なし (MOD同期のみ)");
     detectMcValue.textContent = loader ? loader.mc_version : "—";
-    const recJava = info.tuning?.recommended_java ?? (loader ? 21 : 8);
+    const recJava = info.recommended_java ?? info.tuning?.recommended_java ?? (loader ? 21 : 8);
     detectJavaValue.textContent = `Java ${recJava}`;
+    detectJavaValue.style.color = "";
 
-    // ローダーが指定されていればバージョンも解決して表示
-    if (loader && loader.mc_version) {
-      try {
-        const ver = await invoke("resolve_loader_version", {
-          loader: { kind: loader.kind, mc_version: loader.mc_version, loader_version: loader.loader_version ?? null }
-        });
-        detectLoaderValue.textContent += ` (最新: ${ver})`;
-      } catch (e) { /* 表示のみなので失敗許容 */ }
-    }
     detectModsValue.textContent = `${info.mod_count}`;
-
-    // v1形式 (ローダー情報なし) → 手動指定UIを表示
     const overrideGroup = document.getElementById("loader-override-group");
     if (overrideGroup) overrideGroup.style.display = loader ? "none" : "flex";
+    updateMemorySelection();
+    refreshJvmPreview();
+    addLog(`ローダー検出: ${loader ? loader.kind : "なし"} / MC ${loader ? loader.mc_version : "-"} / MOD ${info.mod_count} 件`, "info");
 
-    // Java 実行環境チェック
-    try {
-      const rt = await invoke("resolve_java", { requiredMajor: recJava });
-      if (rt) {
+    // 固定版はネットワーク不要。未固定版とJava探索は並行して表示を更新。
+    let loaderTask = Promise.resolve();
+    if (loader && loader.kind !== "vanilla" && loader.mc_version) {
+      if (loader.loader_version) {
+        detectLoaderValue.textContent += ` (${window.i18n?.t("launcher.pinned_version") || "固定"}: ${loader.loader_version})`;
+      } else {
+        loaderTask = invoke("resolve_loader_version", { loader: { kind: loader.kind, mc_version: loader.mc_version, loader_version: null } })
+          .then(ver => { if (launcherDetected === info) detectLoaderValue.textContent += ` (${window.i18n?.t("launcher.latest_version") || "最新"}: ${ver})`; })
+          .catch(() => {});
+      }
+    }
+    const javaTask = invoke("resolve_java", { requiredMajor: recJava }).then(rt => {
+      if (launcherDetected !== info) return;
+      if (rt && rt.major_version >= recJava) {
         detectJavaValue.textContent = `Java ${rt.major_version} (v${rt.version_string}) ✓ 内蔵/システム`;
+      } else if (rt) {
+        detectJavaValue.textContent = `Java ${rt.major_version} — ${window.i18n?.t("launcher.java_required", [recJava]) || `Java ${recJava} 以上が必要です`}`;
+        detectJavaValue.style.color = "var(--accent-warning)";
       } else {
         detectJavaValue.textContent = `Java ${recJava} — ${window.i18n?.t("launcher.java_not_found") || "未検出 (公式ランチャー内蔵Javaを探索)"}`;
         detectJavaValue.style.color = "var(--accent-warning)";
       }
-    } catch (e) { /* noop */ }
-
-    refreshJvmPreview();
-    addLog(`ローダー検出: ${loader ? loader.kind : "なし"} / MC ${loader ? loader.mc_version : "-"} / MOD ${info.mod_count} 件`, "info");
+    }).catch(() => {});
+    await Promise.all([loaderTask, javaTask]);
   } catch (err) {
+    launcherDetected = null;
+    launcherDetectBox.style.display = "none";
+    const overrideGroup = document.getElementById("loader-override-group");
+    if (overrideGroup) overrideGroup.style.display = "flex";
     addLog(`マニフェスト解析エラー: ${err}`, "error");
   }
 }
 
+function updateManualLoaderControls() {
+  const kind = document.getElementById("loader-kind-select")?.value || "none";
+  const mc = document.getElementById("loader-mc-version-input");
+  const version = document.getElementById("loader-version-input");
+  if (mc) mc.disabled = kind === "none";
+  if (version) version.disabled = kind === "none" || kind === "vanilla";
+}
+
+async function refreshManualJava() {
+  const kind = document.getElementById("loader-kind-select")?.value || "none";
+  const mc = document.getElementById("loader-mc-version-input")?.value.trim();
+  manualRecommendedJava = null;
+  if (kind !== "none" && mc) {
+    try { manualRecommendedJava = await invoke("recommended_java_for_mc_cmd", { mcVersion: mc }); } catch (_) { /* 入力途中 */ }
+  }
+  refreshJvmPreview();
+}
+
+function updateMemorySelection() {
+  const memory = selectedMemoryMb ?? launcherDetected?.tuning?.memory_mb ?? 8192;
+  document.querySelectorAll(".memory-chip").forEach(chip => chip.classList.toggle("active", Number(chip.dataset.mb) === memory));
+}
+
 // JVM プランプレビュー更新
 function currentTuning() {
-  const recJava = launcherDetected?.tuning?.recommended_java ?? (launcherDetected?.loader ? 21 : 8);
+  const recJava = Math.max(launcherDetected?.recommended_java ?? 8, launcherDetected?.tuning?.recommended_java ?? 8, launcherDetected?.loader ? 8 : (manualRecommendedJava ?? 8));
   return {
     recommended_java: recJava,
     gc: launcherDetected?.tuning?.gc || "auto",
-    memory_mb: selectedMemoryMb,
+    memory_mb: selectedMemoryMb ?? launcherDetected?.tuning?.memory_mb ?? 8192,
     always_pre_touch: launcherDetected?.tuning?.always_pre_touch ?? false,
   };
 }
 
 async function refreshJvmPreview() {
   if (!jvmPlanPreview) return;
-  if (!launcherManifestContent.trim()) { jvmPlanPreview.style.display = "none"; return; }
+  if (!launcherManifestContent.trim() && !manualRecommendedJava) { jvmPlanPreview.style.display = "none"; return; }
   try {
     const plan = await invoke("plan_jvm_args", {
       tuningJson: currentTuning(),
@@ -1260,65 +1504,52 @@ async function refreshJvmPreview() {
 // ワンクリック同期実行
 async function handleLauncherSync() {
   const gamePath = gamePathInput.value.trim();
-  if (!gamePath) {
-    addLog("⚠ ゲームディレクトリ (.minecraft 等) を入力してください。", "warning");
-    gamePathInput.focus();
+  const kindSel = document.getElementById("loader-kind-select");
+  const mcInput = document.getElementById("loader-mc-version-input");
+  const versionInput = document.getElementById("loader-version-input");
+  const manualLoader = manualLoaderOverride(kindSel?.value, mcInput?.value, versionInput?.value);
+  if (!launcherManifestContent.trim() && !manualLoader) {
+    addLog("⚠ マニフェストを選択するか、ローダーとMinecraftバージョンを指定してください。", "warning");
     return;
   }
-  if (!launcherManifestContent.trim()) {
-    addLog("⚠ マニフェストを選択してください。", "warning");
+  if (manualLoader && !manualLoader.mc_version && !launcherDetected?.loader) {
+    addLog("⚠ MCバージョンを入力してください (例: 1.21.1)。", "warning");
+    mcInput?.focus();
     return;
   }
   const profileName = profileNameInput.value.trim() || "ModLinker Profile";
-
-  // 事前プロセスチェック (UI で即時警告)
-  try {
-    const proc = await invoke("check_launcher_running_cmd");
-    if (proc.running) {
-      alert(window.i18n?.t("launcher.launcher_running_alert") ||
-        `⛔ Minecraft ランチャーが起動中です (${proc.matched_name})。\n設定の破損を防ぐため、ランチャーを終了してから実行してください。`);
-      return;
-    }
-  } catch (e) { /* チェック失敗は続行 (Rust側でも防御) */ }
 
   if (isProcessing) return;
   setProcessingState(startLauncherSyncBtn, true, "同期中...");
   launcherSummarySection.style.display = "none";
   addLog(`⚡ ワンクリック同期開始: プロファイル「${profileName}」`, "info");
 
-  // ローダー手動指定 (マニフェストに無い場合)
-  let loaderOverride = launcherDetected?.loader ? {
-    kind: launcherDetected.loader.kind,
-    mc_version: launcherDetected.loader.mc_version,
-    loader_version: launcherDetected.loader.loader_version ?? null,
-  } : null;
-  const kindSel = document.getElementById("loader-kind-select");
-  const mcInput = document.getElementById("loader-mc-version-input");
-  if (!loaderOverride && kindSel && kindSel.value !== "none") {
-    const mc = mcInput?.value.trim() || "";
-    if (!mc) {
-      addLog("⚠ MCバージョンを入力してください (例: 1.21.1)。", "warning");
-      setProcessingState(startLauncherSyncBtn, false, "⚡ ワンクリック同期を開始");
-      const span = startLauncherSyncBtn.querySelector("span");
-      if (span) span.textContent = window.i18n?.t("launcher.start") || "⚡ ワンクリック同期を開始";
-      return;
-    }
-    loaderOverride = { kind: kindSel.value, mc_version: mc, loader_version: null };
-  }
+  // マニフェストにローダーがあればそれを優先。無い場合は手動指定 (マニフェストなしでも可)。
+  const loaderOverride = launcherDetected?.loader ? null : manualLoader;
 
   try {
     const summary = await invoke("run_launcher_sync", {
       gamePath: gamePath,
-      manifestJson: launcherManifestContent,
+      manifestJson: launcherManifestContent.trim() || JSON.stringify({ format_version: 2, mods: [] }),
       options: {
         profileName: profileName,
         zgcEnabled: zgcToggleCheckbox?.checked ?? false,
         loaderOverride: loaderOverride,
-        skipUnofficial: false,
+        skipUnofficial: skipR2Checkbox?.checked ?? false,
+        memoryMb: selectedMemoryMb ?? (launcherDetected?.tuning ? null : 8192),
+        profilesRoot: document.getElementById("profiles-root-input")?.value.trim() || null,
+        packStagingId,
+        source: packSource,
       }
     });
     renderLauncherSummary(summary);
-    addLog(`✅ 完了! 公式ランチャーで「${profileName}」を選んで起動できます。`, "success");
+    refreshManagedProfiles();
+    if (summary.official_profile_pending) addLog(summary.official_profile_error || "公式ランチャー登録は保留中です。", "warning");
+    if (summary.failed?.length) {
+      addLog(`⚠ プロファイル「${profileName}」を作成しましたが、${summary.failed.length} 個のMODが失敗しました。`, "warning");
+    } else {
+      addLog(summary.official_profile_pending ? `✅ MOD同期完了。公式ランチャー登録は後で行えます。` : `✅ 完了! 公式ランチャーで「${profileName}」を選んで起動できます。`, "success");
+    }
   } catch (err) {
     addLog(`✘ 同期エラー: ${err}`, "error");
     updateProgress(0, "エラーが発生しました");
@@ -1339,43 +1570,50 @@ async function handleLauncherSync() {
 
 function renderLauncherSummary(s) {
   launcherSummarySection.style.display = "block";
-  const T = (k, fb) => (window.i18n ? window.i18n.t(k) : fb);
+  const T = (k, fb) => { const value = window.i18n?.t(k); return value && value !== k ? value : fb; };
   const rows = [
-    [T("summary.profile", "プロファイル"), s.profile_key, true],
+    [T("summary.profile", "プロファイル"), s.profile_name || s.profile_key, true],
     [T("summary.game_dir", "プロファイル用 gameDir"), s.profile_game_dir],
     [T("summary.loader", "ローダー"), s.loader_version_id || "—"],
+    [T("summary.loader_installed", "ローダー導入済み"), s.loader_version_id ? (s.loader_already_installed ? T("summary.yes", "はい") : T("summary.no", "いいえ")) : "—"],
     [T("summary.java", "Java"), s.java_executable || "システム既定"],
     [T("summary.jvm_args", "JVM引数 (型安全生成)"), s.jvm_plan.args.join(" ")],
     [T("summary.gc_memory", "GC / メモリ"), `${s.jvm_plan.gc_applied} / ${s.jvm_plan.memory_mb}MB`],
     [T("summary.downloaded", "DL済み MOD"), `${s.downloaded}`],
+    [T("summary.up_to_date", "最新 (DL不要)"), `${s.up_to_date ?? 0}`],
     [T("summary.skipped", "スキップ"), `${s.skipped}`],
     [T("summary.failed", "失敗"), s.failed.length > 0 ? s.failed.join(", ") : "—"],
     [T("summary.backup", "profiles バックアップ"), s.backup_path || "—"],
+    [T("summary.official", "公式ランチャー登録"), s.official_profile_pending ? (s.official_profile_error || T("profiles.pending", "保留中")) : T("summary.yes", "はい")],
   ];
   launcherSummaryBody.innerHTML = rows.map(([k, v, ok]) =>
     `<div class="summary-row"><span class="summary-key">${escapeHtml(String(k))}</span><span class="summary-val ${ok ? "summary-ok" : ""}">${escapeHtml(String(v ?? ""))}</span></div>`
   ).join("");
-  if (s.jvm_plan.notes?.length) {
-    launcherSummaryBody.innerHTML += `<div class="summary-row"><span class="summary-key">${escapeHtml(T("summary.notes", "メモ"))}</span><span class="summary-val">${escapeHtml(s.jvm_plan.notes.join(" / "))}</span></div>`;
-  }
+  if (s.jvm_plan.notes?.length) launcherSummaryBody.innerHTML += `<div class="summary-row"><span class="summary-key">${escapeHtml(T("summary.notes", "メモ"))}</span><span class="summary-val">${escapeHtml(s.jvm_plan.notes.join(" / "))}</span></div>`;
+  launcherSummaryBody.innerHTML += `<div class="summary-actions"><button class="btn-primary" id="summary-launch-btn">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost" id="summary-folder-btn">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${s.official_profile_pending ? `<button class="btn-ghost" id="summary-register-btn">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}${launcherDetected?.manual_targets?.length ? `<button class="btn-ghost" id="summary-manual-btn">${escapeHtml(T("pack.manual", "手動DL一覧"))}</button>` : ""}</div>`;
+  document.getElementById("summary-launch-btn")?.addEventListener("click", () => launchManagedProfile(s.profile_game_dir));
+  document.getElementById("summary-folder-btn")?.addEventListener("click", () => openProfileFolder(s.profile_game_dir));
+  document.getElementById("summary-register-btn")?.addEventListener("click", () => registerManagedProfile(s.profile_game_dir));
+  document.getElementById("summary-manual-btn")?.addEventListener("click", () => { currentManualTargets = launcherDetected.manual_targets; openWatchModal(s.profile_game_dir); });
 }
+
 
 // ═══════════════════════════════════════════════════════════
 //  📥 スマート手動MOD自動回収 (待機モーダル)
 // ═══════════════════════════════════════════════════════════
 
-async function openWatchModal() {
-  const gamePath = gamePathInput.value.trim();
+async function openWatchModal(gameDir = null) {
+  const gamePath = gameDir || gamePathInput.value.trim();
   if (!gamePath || currentManualTargets.length === 0) return;
 
   // 手動DL対象のターゲットを構築 (ハッシュ一致のみで判定)
   watchSession.targets = currentManualTargets
-    .filter(m => m.sha512)
-    .map(m => ({ file_name: m.file_name, target_dir: m.target_dir, sha512: m.sha512, page_url: m.page_url }));
+    .filter(m => m.sha512 || m.sha1)
+    .map(m => ({ file_name: m.file_name, target_dir: m.target_dir, sha512: m.sha512 || "", sha1: m.sha1 || null, page_url: m.page_url }));
 
   if (watchSession.targets.length === 0) {
     // ハッシュなしの古いマニフェスト → 従来動作 (ブラウザを開くだけ)
-    addLog("⚠ マニフェストにSHA-512が含まれないため自動回収は使えません (v1形式)。ブラウザで手動DLしてください。", "warning");
+    addLog("⚠ ハッシュが不明なため自動回収は使えません。ブラウザで手動DLし、起動構成の mods フォルダへ配置してください。", "warning");
     for (const item of currentManualTargets) {
       if (item.page_url) await invoke("open_browser", { url: item.page_url }).catch(() => {});
     }

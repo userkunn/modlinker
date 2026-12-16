@@ -66,6 +66,7 @@ async function setLocale(lang) {
   currentLocale = lang;
   localStorage.setItem("locale", lang);
   applyLocale();
+  window.dispatchEvent(new CustomEvent("modlinker:locale", { detail: lang }));
 }
 
 /**

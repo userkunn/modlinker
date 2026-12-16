@@ -29,7 +29,10 @@ use tokio::sync::mpsc;
 pub struct WatchTarget {
     pub file_name: String,
     pub target_dir: String,
+    #[serde(default)]
     pub sha512: String,
+    #[serde(default)]
+    pub sha1: Option<String>,
 }
 
 #[derive(Clone, Serialize, Debug)]
@@ -103,6 +106,14 @@ fn sha512_of(path: &Path) -> Option<String> {
     Some(format!("{:x}", Sha512::digest(&data)))
 }
 
+fn matches_target(path: &Path, target: &WatchTarget) -> bool {
+    if target.sha512.len() == 128 && target.sha512.bytes().all(|b| b.is_ascii_hexdigit()) { return sha512_of(path).is_some_and(|h| h.eq_ignore_ascii_case(&target.sha512)); }
+    if let Some(expected) = target.sha1.as_deref().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return std::fs::read(path).is_ok_and(|data| format!("{:x}", <sha1::Sha1 as sha1::Digest>::digest(&data)).eq_ignore_ascii_case(expected));
+    }
+    false
+}
+
 /// ダウンロード中一時ファイル拡張子かどうか
 fn is_partial(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -153,13 +164,10 @@ fn scan_and_place(
             break;
         }
         // ハッシュ計算 → 【必ずハッシュ一致のみで判定】(ファイル名は使わない)
-        let Some(hash) = sha512_of(&cand) else { continue };
         let Some(target) = pending
             .iter()
             .find(|t| {
-                !t.sha512.is_empty()
-                    && t.sha512.to_ascii_lowercase() == hash.to_ascii_lowercase()
-                    && !placed_log.contains(&t.file_name)
+                matches_target(&cand, t) && !placed_log.contains(&t.file_name)
             })
             .cloned()
         else {
@@ -167,8 +175,7 @@ fn scan_and_place(
             continue;
         };
 
-        let dest_base = target.target_dir.trim_start_matches(['/', '\\']);
-        let dest = dest_root.join(dest_base).join(&target.file_name);
+        let Some(dest) = crate::launcher::pipeline::target_path(dest_root, &target.target_dir, &target.file_name) else { continue; };
 
         match rename_with_retry(&cand, &dest, 50, 8) {
             Ok(()) => {
@@ -411,13 +418,9 @@ pub async fn place_files(paths: Vec<PathBuf>, targets: Vec<WatchTarget>, dest_ro
                 failed.push((p.to_string_lossy().to_string(), "ファイルが存在しません".into()));
                 continue;
             }
-            let Some(hash) = sha512_of(&p) else {
-                failed.push((p.to_string_lossy().to_string(), "ハッシュ計算失敗".into()));
-                continue;
-            };
             let Some(t) = pending
                 .iter()
-                .find(|t| !t.sha512.is_empty() && t.sha512.to_ascii_lowercase() == hash.to_ascii_lowercase())
+                .find(|t| matches_target(&p, t))
                 .cloned()
             else {
                 failed.push((
@@ -427,8 +430,7 @@ pub async fn place_files(paths: Vec<PathBuf>, targets: Vec<WatchTarget>, dest_ro
                 continue;
             };
 
-            let dest_base = t.target_dir.trim_start_matches(['/', '\\']);
-            let dest = dest_root.join(dest_base).join(&t.file_name);
+            let Some(dest) = crate::launcher::pipeline::target_path(&dest_root, &t.target_dir, &t.file_name) else { failed.push((p.to_string_lossy().to_string(), "不正な配置先".into())); continue; };
             match rename_with_retry(&p, &dest, 50, 8) {
                 Ok(()) => {
                     pending.retain(|x| x.file_name != t.file_name);
@@ -452,6 +454,7 @@ mod tests {
             file_name: name.to_string(),
             target_dir: dir.to_string(),
             sha512: format!("{:x}", Sha512::digest(content)),
+            sha1: None,
         }
     }
 
