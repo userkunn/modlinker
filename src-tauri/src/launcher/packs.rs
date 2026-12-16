@@ -80,8 +80,8 @@ fn read_archive(path: &Path) -> Result<ArchiveData, String> {
     if archive.len() > MAX_ENTRIES { return Err("パック内のファイル数が多すぎます。".into()); }
     let mut data = ArchiveData::default();
     let mut total = 0u64;
-    let mut manifest_candidates = Vec::new();
-    let mut raw = Vec::new();
+    let mut manifest_candidates: Vec<(String, Option<String>, Value)> = Vec::new();
+    let mut raw: Vec<(usize, String)> = Vec::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
         if entry.is_dir() { continue; }
@@ -93,7 +93,7 @@ fn read_archive(path: &Path) -> Result<ArchiveData, String> {
         if let Some((format, prefix)) = archive_manifest(&name) {
             if entry.size() > 8 * 1024 * 1024 { return Err("パックのマニフェストが大きすぎます。".into()); }
             let mut text = String::new(); entry.read_to_string(&mut text).map_err(|e| e.to_string())?;
-            let value = serde_json::from_str(&text).map_err(|e| format!("{} の解析に失敗: {}", name, e))?;
+            let value: Value = serde_json::from_str(&text).map_err(|e| format!("{} の解析に失敗: {}", name, e))?;
             manifest_candidates.push((format, prefix, value));
             continue;
         }
@@ -238,10 +238,10 @@ fn manual_page(project: u64, file: u64) -> String { format!("https://www.cursefo
 async fn resolve_curseforge(mods: &mut Vec<ModEntry>, value: &Value, key: Option<&str>, warnings: &mut Vec<String>) {
     let Some(files) = value.get("files").and_then(Value::as_array) else { return; };
     let mut refs = Vec::new();
-    for file in files {
-        let (Some(project), Some(file)) = (file.get("projectID").and_then(Value::as_u64), file.get("fileID").and_then(Value::as_u64)) else { warnings.push("CurseForge の projectID / fileID が不正な項目をスキップしました。".into()); continue; };
+    for reference in files {
+        let (Some(project), Some(file)) = (reference.get("projectID").and_then(Value::as_u64), reference.get("fileID").and_then(Value::as_u64)) else { warnings.push("CurseForge の projectID / fileID が不正な項目をスキップしました。".into()); continue; };
         if project == 0 || file == 0 { warnings.push("CurseForge の projectID / fileID が 0 の項目をスキップしました。".into()); continue; }
-        let required = file.get("required").and_then(Value::as_bool).unwrap_or(true);
+        let required = reference.get("required").and_then(Value::as_bool).unwrap_or(true);
         if !required { warnings.push(format!("任意MOD ({} / {}) は含めています。", project, file)); }
         refs.push((project, file));
     }
@@ -376,6 +376,18 @@ mod tests {
         let data = json!({"minecraft":{"version":"1.20.1","modLoaders":[{"id":"forge-47.2.0","primary":true}]}});
         assert_eq!(parse_curseforge(&data).unwrap().unwrap().loader_version.as_deref(), Some("47.2.0"));
         assert_eq!(manual_page(123, 456), "https://www.curseforge.com/projects/123/files/456");
+    }
+
+    #[tokio::test]
+    async fn curseforge_optional_reference_is_manual_without_an_api_key() {
+        let data = json!({"files":[{"projectID":123,"fileID":456,"required":false}]});
+        let mut mods = Vec::new();
+        let mut warnings = Vec::new();
+        resolve_curseforge(&mut mods, &data, None, &mut warnings).await;
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].source, "manual");
+        assert_eq!(mods[0].page_url.as_deref(), Some("https://www.curseforge.com/projects/123/files/456"));
+        assert!(warnings.iter().any(|warning| warning.contains("任意MOD")));
     }
 
     #[test]
