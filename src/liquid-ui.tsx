@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { GlassButton } from './liquid-glass/glass-button';
 import { GlassCard } from './liquid-glass/glass-card';
 import { GlassStyles } from './liquid-glass/glass-layer';
+import { GlassWorkspace } from './glass-workspace';
 
 const fallback: Record<string, string> = {
   'hero.eyebrow': 'MINECRAFT / MOD MANAGER',
@@ -33,14 +34,14 @@ function Hero() {
   }, []);
   return <>
     <GlassStyles />
-    <GlassCard className="liquid-hero-card rounded-[26px]" tint={0.33} blur={4} aria-label={text('hero.title')}>
+    <GlassCard className="liquid-hero-card rounded-[26px]" tint={0.1} blur={0} optics={{ borderColor: '#e1e8ff', borderAlpha: 0.46, borderWidth: 0.9, outlineColor: '#080e21', outlineAlpha: 0.12, outlineWidth: 0.35, refraction: 0.9 }} aria-label={text('hero.title')}>
       <div className="hero-copy">
         <div className="hero-eyebrow"><span />{text('hero.eyebrow')}</div>
         <h2>{text('hero.title')}</h2>
         <p>{text('hero.description')}</p>
         <div className="hero-actions">
-          <GlassButton material="tinted" className="hero-primary rounded-[14px]" icon={<Play />} iconPosition="start" onClick={() => action('open-official')}>{text('hero.open')}</GlassButton>
-          <GlassButton className="hero-secondary rounded-[14px]" icon={<Import />} iconPosition="start" onClick={() => action('import-pack')}>{text('hero.import')}</GlassButton>
+          <GlassButton tint={0.23} className="hero-primary rounded-[14px]" icon={<Play />} iconPosition="start" onClick={() => action('open-official')}>{text('hero.open')}</GlassButton>
+          <GlassButton tint={0.12} className="hero-secondary rounded-[14px]" icon={<Import />} iconPosition="start" onClick={() => action('import-pack')}>{text('hero.import')}</GlassButton>
         </div>
         <div className="hero-note"><span>↳</span> {text('hero.note')}</div>
       </div>
@@ -50,4 +51,4 @@ function Hero() {
 }
 
 const host = document.getElementById('liquid-hero');
-if (host) createRoot(host).render(<Hero />);
+if (host) createRoot(host).render(<><Hero /><GlassWorkspace /></>);

@@ -64,6 +64,7 @@ async function setLocale(lang) {
   }
 
   currentLocale = lang;
+  document.documentElement.lang = lang;
   localStorage.setItem("locale", lang);
   applyLocale();
   window.dispatchEvent(new CustomEvent("modlinker:locale", { detail: lang }));
@@ -101,6 +102,16 @@ function applyLocale() {
       if (el.hasAttribute("data-i18n-attr")) {
         const attr = el.getAttribute("data-i18n-attr");
         el.setAttribute(attr, translated);
+        if (attr === 'title' && el.hasAttribute('aria-label')) el.setAttribute('aria-label', translated);
+      } else if (el.tagName === 'BUTTON') {
+        const label = el.querySelector(':scope > span');
+        if (label) label.innerHTML = translated;
+        else {
+          for (const node of [...el.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
+          const span = document.createElement('span');
+          span.innerHTML = translated;
+          el.append(span);
+        }
       } else {
         el.innerHTML = translated;
       }
