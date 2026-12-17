@@ -342,10 +342,17 @@ async function getR2Config() {
   }
 }
 
+function syncNativeTheme(isLight) {
+  const win = window.__TAURI__?.window?.getCurrentWindow?.();
+  if (!win?.setTheme) return;
+  Promise.resolve().then(() => win.setTheme(isLight ? 'light' : 'dark')).catch(error => console.warn('Window theme:', error));
+}
+
 function setupWindowControls() {
   const api = window.__TAURI__?.window;
   const win = api?.getCurrentWindow?.();
   if (!win) return;
+  syncNativeTheme(document.documentElement.classList.contains('theme-light'));
   const titlebar = document.getElementById('window-titlebar');
   const maximize = document.getElementById('window-maximize');
   const minimize = document.getElementById('window-minimize');
@@ -428,6 +435,7 @@ function toggleTheme() {
   localStorage.setItem("theme", isLight ? "light" : "dark");
   document.documentElement.classList.toggle("dark", !isLight);
   updateThemeUI(isLight);
+  syncNativeTheme(isLight);
 }
 function updateThemeUI(isLight) {
   if (isLight) {
