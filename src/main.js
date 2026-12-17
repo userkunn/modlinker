@@ -52,7 +52,7 @@ let statusIndicator, exportManifestBtn;
 
 // ── 状態 ──
 let isProcessing = false;
-let currentMode = 'sync'; // 'sync' | 'generate'
+let currentMode = 'sync'; // 'sync' | 'generate' | 'launcher' | 'settings'
 let lastManifest = null;
 let loadedManifestContent = "";
 let defaultGameRoot = "";
@@ -65,6 +65,7 @@ let packImportSequence = 0;
 
 // ── 初期化 ──
 window.addEventListener("DOMContentLoaded", async () => {
+  setupWindowControls();
   gamePathInput = document.getElementById("game-path-input");
   browseBtn = document.getElementById("browse-btn");
 
@@ -204,11 +205,11 @@ window.addEventListener("DOMContentLoaded", async () => {
       const manualCount = typeof currentManualTargets !== 'undefined' ? currentManualTargets.length : 0;
       
       if (dlCount > 0) {
-        executeDownloadBtn.textContent = window.i18n ? window.i18n.t("sync.download_start", [dlCount]) : `ダウンロード開始 (${dlCount} 個)`;
+        setButtonText(executeDownloadBtn, window.i18n ? window.i18n.t("sync.download_start", [dlCount]) : `ダウンロード開始 (${dlCount} 個)`);
       } else if (manualCount > 0) {
-        executeDownloadBtn.textContent = window.i18n ? window.i18n.t("sync.manual_open", [manualCount]) || `手動DLページを開く (${manualCount} 個)` : `手動DLページを開く (${manualCount} 個)`;
+        setButtonText(executeDownloadBtn, window.i18n ? window.i18n.t("sync.manual_open", [manualCount]) || `手動DLページを開く (${manualCount} 個)` : `手動DLページを開く (${manualCount} 個)`);
       } else {
-        executeDownloadBtn.textContent = window.i18n ? window.i18n.t("sync.no_download") : "ダウンロード不要";
+        setButtonText(executeDownloadBtn, window.i18n ? window.i18n.t("sync.no_download") : "ダウンロード不要");
       }
     }
   }
@@ -229,9 +230,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (navModeSync) navModeSync.addEventListener("click", () => switchMode("sync"));
   if (navModeGenerate) navModeGenerate.addEventListener("click", () => switchMode("generate"));
   if (navSettingsBtn) navSettingsBtn.addEventListener("click", () => switchMode("settings"));
-  const navAboutBtn = document.getElementById("nav-about-btn");
-  if (navAboutBtn) navAboutBtn.addEventListener("click", () => switchMode("docs"));
-
   if (browseBtn) browseBtn.addEventListener("click", handleBrowse);
   if (gamePathInput) gamePathInput.addEventListener("change", () => localStorage.setItem("game_path", gamePathInput.value.trim()));
   window.addEventListener("modlinker:action", (e) => { if (e.detail === "open-official") openOfficialLauncher(); if (e.detail === "import-pack") { switchMode("launcher"); handlePackBrowse(); } });
@@ -280,36 +278,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   } catch (e) {
     console.warn("R2設定の読み込みスキップ:", e);
-  }
-
-  // --- Docs Navigation Logic ---
-  const docsNavItems = document.querySelectorAll('.docs-nav-item');
-  const docsContentArea = document.getElementById('docs-content-area');
-  
-  if (docsNavItems.length > 0 && docsContentArea) {
-    docsNavItems.forEach(item => {
-      item.addEventListener('click', () => {
-        // Remove active class from all
-        docsNavItems.forEach(n => n.classList.remove('active'));
-        // Add to clicked
-        item.classList.add('active');
-        
-        // Hide all sections, show target
-        const targetId = item.getAttribute('data-target');
-        const sections = document.querySelectorAll('.docs-section');
-        sections.forEach(sec => sec.classList.remove('active'));
-        
-        const targetSection = document.getElementById(targetId);
-        if (targetSection) {
-          targetSection.classList.add('active');
-          docsContentArea.scrollTop = 0;
-        }
-      });
-    });
-    // Init first section
-    const firstTarget = docsNavItems[0].getAttribute('data-target');
-    const firstSection = document.getElementById(firstTarget);
-    if (firstSection) firstSection.classList.add('active');
   }
 });
 
@@ -374,65 +342,84 @@ async function getR2Config() {
   }
 }
 
+function setupWindowControls() {
+  const api = window.__TAURI__?.window;
+  const win = api?.getCurrentWindow?.();
+  if (!win) return;
+  const titlebar = document.getElementById('window-titlebar');
+  const maximize = document.getElementById('window-maximize');
+  const minimize = document.getElementById('window-minimize');
+  const close = document.getElementById('window-close');
+  const report = error => console.warn('Window control:', error);
+  const syncMaximized = async () => {
+    if (!maximize || !win.isMaximized) return;
+    try {
+      const active = await win.isMaximized();
+      const key = active ? 'window.restore' : 'window.maximize';
+      const label = window.i18n?.t(key) || (active ? '元に戻す' : '最大化');
+      maximize.dataset.i18n = key;
+      maximize.title = label;
+      maximize.setAttribute('aria-label', label);
+      maximize.classList.toggle('is-maximized', active);
+    } catch (error) { report(error); }
+  };
+  const run = action => Promise.resolve().then(action).catch(report);
+  minimize?.addEventListener('click', () => run(() => win.minimize?.()));
+  maximize?.addEventListener('click', () => run(() => win.toggleMaximize?.()).then(syncMaximized));
+  close?.addEventListener('click', () => run(() => win.close?.()));
+  if (!window.__TAURI_INTERNALS__) titlebar?.addEventListener('dblclick', event => {
+    if (event.target.closest('button')) return;
+    run(() => win.toggleMaximize?.()).then(syncMaximized);
+  });
+  document.querySelectorAll('[data-resize]').forEach(edge => edge.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    run(() => win.startResizeDragging?.(edge.dataset.resize));
+  }));
+  syncMaximized();
+  Promise.resolve(win.onResized?.(syncMaximized)).catch(report);
+  window.addEventListener('modlinker:locale', syncMaximized);
+}
+
 // ── モード切替 ──
 function switchMode(mode) {
-  if (currentMode === mode) return;
-  
-  // モード切替前のアクティブパネルを非表示にする
-  const prevPanel = document.querySelector(".mode-panel.active");
-  if (prevPanel) {
-    prevPanel.classList.remove("active");
-    prevPanel.style.display = "none";
-  }
+  const panels = { sync: 'panel-sync', generate: 'panel-generate', launcher: 'panel-launcher', settings: 'panel-settings' };
+  if (!panels[mode] || currentMode === mode) return;
+  const targetPanel = document.getElementById(panels[mode]);
+  if (!targetPanel) return;
 
+  document.querySelectorAll('.mode-panel.active').forEach(panel => {
+    panel.classList.remove('active');
+    panel.style.display = 'none';
+  });
   currentMode = mode;
   document.body.dataset.mode = mode;
+  targetPanel.classList.add('active');
+  targetPanel.style.display = 'block';
 
-  navModeSync.classList.toggle("active", mode === "sync");
-  navModeGenerate.classList.toggle("active", mode === "generate");
-  navSettingsBtn.classList.toggle("active", mode === "settings");
-  const navAboutBtn = document.getElementById("nav-about-btn");
-  if (navAboutBtn) navAboutBtn.classList.toggle("active", mode === "docs");
+  const nav = { sync: navModeSync, generate: navModeGenerate, launcher: navLauncherBtn, settings: navSettingsBtn };
+  Object.entries(nav).forEach(([name, button]) => {
+    if (!button) return;
+    button.classList.toggle('active', name === mode);
+    if (name === mode) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
 
-  // 対象パネルを表示してGSAPでアニメーション
-  let targetPanelId;
-  if (mode === "sync") targetPanelId = "panel-sync";
-  else if (mode === "generate") targetPanelId = "panel-generate";
-  else if (mode === "settings") targetPanelId = "panel-settings";
-  else if (mode === "docs") targetPanelId = "panel-docs";
-  
-  const targetPanel = document.getElementById(targetPanelId);
-  targetPanel.classList.add("active");
-  targetPanel.style.display = "block"; // settings の初期非表示を上書き
-  // アニメーションなしで即時表示
+  const titles = { sync: ['header.sync_title', 'MODダウンロード同期'], generate: ['header.generate_title', 'マニフェスト生成 (リスト抽出)'], launcher: ['header.launcher_title', 'パックと起動構成'], settings: ['nav.settings', '設定'] };
+  const [key, fallback] = titles[mode];
+  headerTitleText.setAttribute('data-i18n', key);
+  headerTitleText.textContent = window.i18n?.t(key) || fallback;
 
-  if (mode === "sync") {
-    headerTitleText.setAttribute("data-i18n", "header.sync_title");
-    headerTitleText.textContent = window.i18n ? window.i18n.t("header.sync_title") : "MODダウンロード同期";
-  } else if (mode === "generate") {
-    headerTitleText.setAttribute("data-i18n", "header.generate_title");
-    headerTitleText.textContent = window.i18n ? window.i18n.t("header.generate_title") : "マニフェスト生成 (リスト抽出)";
-  } else if (mode === "settings") {
-    headerTitleText.setAttribute("data-i18n", "nav.settings");
-    headerTitleText.textContent = window.i18n ? window.i18n.t("nav.settings") : "設定";
-  } else if (mode === "docs") {
-    headerTitleText.removeAttribute("data-i18n");
-    headerTitleText.textContent = "ModLinker の使い方 (説明書)";
-  }
-
-  const commonGameDir = document.getElementById("common-game-dir");
-  const progressSection = document.getElementById("progress-section");
-  if (mode === "docs") {
-    if (commonGameDir) commonGameDir.style.display = "none";
-    if (progressSection) progressSection.style.display = "none";
-  } else {
-    if (commonGameDir) commonGameDir.style.display = "block";
-    if (progressSection) progressSection.style.display = "block";
-  }
-
-  resultsSection.style.display = "none";
-  if (diffSection) diffSection.style.display = "none";
-  if (manualDlSection) manualDlSection.style.display = "none";
+  const commonGameDir = document.getElementById('common-game-dir');
+  const progressSection = document.getElementById('progress-section');
+  if (commonGameDir) commonGameDir.style.display = 'block';
+  if (progressSection) progressSection.style.display = 'block';
+  if (resultsSection) resultsSection.style.display = 'none';
+  if (diffSection) diffSection.style.display = 'none';
+  if (manualDlSection) manualDlSection.style.display = 'none';
+  if (mode === 'launcher') refreshManagedProfiles();
+  const main = document.getElementById('main-content');
+  if (main) main.scrollTop = 0;
 }
 
 // ── テーマ切替 ──
@@ -445,9 +432,11 @@ function toggleTheme() {
 function updateThemeUI(isLight) {
   if (isLight) {
     themeText.setAttribute("data-i18n", "nav.theme.dark"); if (window.i18n) { themeText.textContent = window.i18n.t("nav.theme.dark"); } else { themeText.textContent = "ダークモード"; }
+    themeToggleBtn?.setAttribute('aria-label', themeText.textContent);
     themeIcon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
   } else {
     themeText.setAttribute("data-i18n", "nav.theme.light"); if (window.i18n) { themeText.textContent = window.i18n.t("nav.theme.light"); } else { themeText.textContent = "ライトモード"; }
+    themeToggleBtn?.setAttribute('aria-label', themeText.textContent);
     themeIcon.innerHTML = `
       <circle cx="12" cy="12" r="5"/>
       <line x1="12" y1="1" x2="12" y2="3"/>
@@ -735,11 +724,11 @@ function renderDiffResults(diffResults) {
 
   executeDownloadBtn.disabled = (dlCount === 0 && manualCount === 0);
   if (dlCount > 0) {
-    executeDownloadBtn.textContent = `ダウンロード開始 (${dlCount} 個)`;
+    setButtonText(executeDownloadBtn, `ダウンロード開始 (${dlCount} 個)`);
   } else if (manualCount > 0) {
-    executeDownloadBtn.textContent = `手動DLページを開く (${manualCount} 個)`;
+    setButtonText(executeDownloadBtn, `手動DLページを開く (${manualCount} 個)`);
   } else {
-    executeDownloadBtn.textContent = "ダウンロード不要";
+    setButtonText(executeDownloadBtn, "ダウンロード不要");
   }
 
   // gsap アニメーション削除
@@ -812,6 +801,14 @@ function makeSourceBadge(source) {
 }
 
 // ── UI状態管理 ──
+function setButtonText(btn, text) {
+  if (!btn) return;
+  const label = btn.querySelector(':scope > span');
+  if (label) { label.textContent = text; return; }
+  for (const node of [...btn.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
+  btn.append(document.createTextNode(text));
+}
+
 function setProcessingState(btn, processing, text) {
   isProcessing = processing;
   btn.disabled = processing;
@@ -822,9 +819,7 @@ function setProcessingState(btn, processing, text) {
   } else {
     btn.classList.remove("running");
   }
-  const span = btn.querySelector("span");
-  if (span) span.textContent = text;
-  else btn.textContent = text;
+  setButtonText(btn, text);
 }
 
 function updateProgress(ratio, label) {
@@ -967,7 +962,7 @@ function renderResults(manifest) {
     r2Actions.innerHTML = "";
     const uploadBtn = document.createElement("button");
     uploadBtn.className = "btn-primary";
-    uploadBtn.textContent = window.i18n ? window.i18n.t("r2_upload.btn", [unknownCount]) : `R2にアップロード (${unknownCount})`;
+    setButtonText(uploadBtn, window.i18n ? window.i18n.t("r2_upload.btn", [unknownCount]) : `R2にアップロード (${unknownCount})`);
     uploadBtn.addEventListener("click", handleR2UploadUnknowns);
     r2Actions.appendChild(uploadBtn);
   } else if (r2Prompt) {
@@ -996,7 +991,7 @@ async function handleR2UploadUnknowns() {
     let successCount = 0;
     for (let i = 0; i < unknowns.length; i++) {
       const mod = unknowns[i];
-      if (btn) btn.textContent = window.i18n ? window.i18n.t("r2_upload.uploading", [i + 1, unknowns.length]) : `アップロード中... (${i+1}/${unknowns.length})`;
+      if (btn) setButtonText(btn, window.i18n ? window.i18n.t("r2_upload.uploading", [i + 1, unknowns.length]) : `アップロード中... (${i+1}/${unknowns.length})`);
       
       const separator = gamePath.includes("\\") ? "\\" : "/";
       const filePath = `${gamePath.replace(/[\\/]+$/, "")}${separator}${mod.target_dir}${separator}${mod.file_name}`;
@@ -1068,27 +1063,6 @@ function escapeHtml(text) {
 
 
 
-window.addEventListener("DOMContentLoaded", () => {
-  // --- Copy Button Logic ---
-  document.addEventListener("click", async (e) => {
-    const btn = e.target.closest(".copy-btn");
-    if (btn) {
-      const textToCopy = btn.getAttribute("data-copy");
-      if (textToCopy) {
-        try {
-          await navigator.clipboard.writeText(textToCopy);
-          const originalText = btn.textContent;
-          btn.textContent = window.i18n ? window.i18n.t("common.copied") : "コピーしました！";
-          setTimeout(() => { btn.textContent = originalText; }, 2000);
-        } catch (err) {
-          console.error("Failed to copy text: ", err);
-        }
-      }
-    }
-  });
-
-});
-
 // ═══════════════════════════════════════════════════════════
 //  ModLinker v2.0.0 – 公式ランチャー連携 & スマート自動回収
 // ═══════════════════════════════════════════════════════════
@@ -1118,48 +1092,6 @@ let watchSession = {
 let launcherManifestContent = "";
 let launcherDetected = null; // detect_manifest_info の結果
 let manualRecommendedJava = null;
-
-// ── ナビ統合: switchMode に launcher を追加 ──
-const _origSwitchMode = switchMode;
-switchMode = function (mode) {
-  if (mode === "launcher") {
-    if (currentMode === "launcher") return;
-    const prevPanel = document.querySelector(".mode-panel.active");
-    if (prevPanel) {
-      prevPanel.classList.remove("active");
-      prevPanel.style.display = "none";
-    }
-    currentMode = mode;
-    document.body.dataset.mode = mode;
-    navModeSync.classList.remove("active");
-    navModeGenerate.classList.remove("active");
-    navSettingsBtn.classList.remove("active");
-    const aboutBtn = document.getElementById("nav-about-btn");
-    if (aboutBtn) aboutBtn.classList.remove("active");
-    if (navLauncherBtn) navLauncherBtn.classList.add("active");
-
-    const targetPanel = document.getElementById("panel-launcher");
-    targetPanel.classList.add("active");
-    targetPanel.style.display = "block";
-
-    headerTitleText.setAttribute("data-i18n", "header.launcher_title");
-    headerTitleText.textContent = window.i18n ? window.i18n.t("header.launcher_title") : "パックと起動構成";
-
-    const commonGameDir = document.getElementById("common-game-dir");
-    const progressSection = document.getElementById("progress-section");
-    if (commonGameDir) commonGameDir.style.display = "block";
-    if (progressSection) progressSection.style.display = "block";
-
-    resultsSection.style.display = "none";
-    if (diffSection) diffSection.style.display = "none";
-    if (manualDlSection) manualDlSection.style.display = "none";
-    refreshManagedProfiles();
-    return;
-  }
-  // 既存のモード切替 (ランチャーnavを必ず消す)
-  if (navLauncherBtn) navLauncherBtn.classList.remove("active");
-  _origSwitchMode(mode);
-};
 
 // ═══════════════════════════════════════════════════════════
 //  ランチャーワンクリック同期

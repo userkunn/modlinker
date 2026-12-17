@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
 @source "./liquid-glass";
 @source "./liquid-ui.tsx";
+@source "./glass-workspace.tsx";
 @custom-variant dark (&:where(.dark, .dark *));

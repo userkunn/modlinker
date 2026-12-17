@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ModLinker - MOD Sync Client</title>
+    <script>
+      (() => {
+        const root = document.documentElement;
+        root.dataset.runtime = window.__TAURI_INTERNALS__ || window.isTauri || window.__TAURI__?.window?.getCurrentWindow ? 'tauri' : 'browser';
+        try { const light = localStorage.getItem('theme') === 'light'; root.classList.toggle('theme-light', light); root.classList.toggle('dark', !light); } catch { root.classList.add('dark'); }
+      })();
+    </script>
+    <link rel="preload" href="assets/fonts/modlinker-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/fonts/modlinker-jp.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="fonts.css" />
     <link rel="stylesheet" href="liquid.generated.css" />
     <link rel="stylesheet" href="styles.css" />
     <script src="i18n.js"></script>
@@ -12,7 +22,16 @@
   </head>
 
   <body data-mode="sync">
-    <div class="ambient-background" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="ambient-background" aria-hidden="true"><img src="assets/glass-wallpaper.svg" alt="" draggable="false" /></div>
+    <header class="window-titlebar" id="window-titlebar" data-tauri-drag-region="deep">
+      <div class="window-title"><span class="window-mark" aria-hidden="true"></span><span>ModLinker</span><span class="window-title-divider" aria-hidden="true">/</span><span class="window-title-detail">MOD SYNC CLIENT</span></div>
+      <div class="window-controls" aria-label="Window controls">
+        <button type="button" id="window-minimize" title="最小化" aria-label="最小化" data-i18n="window.minimize" data-i18n-attr="title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+        <button type="button" id="window-maximize" title="最大化" aria-label="最大化" data-i18n="window.maximize" data-i18n-attr="title"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg><svg class="window-restore-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h7v7M3 5h7v7H3z"/></svg></button>
+        <button type="button" id="window-close" title="閉じる" aria-label="閉じる" data-i18n="window.close" data-i18n-attr="title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+      </div>
+    </header>
+    <div class="window-resize-edge" data-resize="North" aria-hidden="true"></div><div class="window-resize-edge" data-resize="South" aria-hidden="true"></div><div class="window-resize-edge" data-resize="East" aria-hidden="true"></div><div class="window-resize-edge" data-resize="West" aria-hidden="true"></div><div class="window-resize-edge" data-resize="NorthEast" aria-hidden="true"></div><div class="window-resize-edge" data-resize="NorthWest" aria-hidden="true"></div><div class="window-resize-edge" data-resize="SouthEast" aria-hidden="true"></div><div class="window-resize-edge" data-resize="SouthWest" aria-hidden="true"></div>
     <!-- ── サイドバー ── -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
@@ -31,7 +50,7 @@
 
       <nav class="sidebar-nav">
         <div class="nav-section-label" data-i18n="nav.mode">MODE</div>
-        <button class="nav-item active" id="nav-mode-sync">
+        <button class="nav-item active" id="nav-mode-sync" aria-current="page" aria-label="ダウンロード" data-i18n="nav.download" data-i18n-attr="aria-label">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="7 10 12 15 17 10"/>
@@ -39,7 +58,7 @@
           </svg>
           <span data-i18n="nav.download">ダウンロード</span>
         </button>
-        <button class="nav-item" id="nav-mode-generate">
+        <button class="nav-item" id="nav-mode-generate" aria-label="マニフェスト生成" data-i18n="nav.generate" data-i18n-attr="aria-label">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
@@ -51,15 +70,15 @@
         </button>
 
         <div class="nav-section-label" style="margin-top: 20px;" data-i18n="nav.v2_label">V2 新機能</div>
-        <button class="nav-item" id="nav-launcher-btn">
+        <button class="nav-item" id="nav-launcher-btn" aria-label="パック / 起動構成" data-i18n="nav.launcher" data-i18n-attr="aria-label">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
           </svg>
-          <span data-i18n="nav.launcher">ワンクリック同期</span>
+          <span data-i18n="nav.launcher">パック / 起動構成</span>
         </button>
 
         <div class="nav-section-label" style="margin-top: 20px;" data-i18n="nav.settings_label">設定</div>
-        <button class="nav-item" id="nav-settings-btn">
+        <button class="nav-item" id="nav-settings-btn" aria-label="設定" data-i18n="nav.settings" data-i18n-attr="aria-label">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
@@ -67,17 +86,8 @@
           <span data-i18n="nav.settings">設定</span>
         </button>
 
-        <button class="nav-item" id="nav-about-btn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <path d="M12 16v-4"></path>
-            <path d="M12 8h.01"></path>
-          </svg>
-          <span data-i18n="nav.about">説明書</span>
-        </button>
-
         <div class="nav-section-label" style="margin-top: 20px;" data-i18n="nav.theme_label">THEME</div>
-        <button class="nav-item" id="theme-toggle-btn">
+        <button class="nav-item" id="theme-toggle-btn" aria-label="ライトモード">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="theme-icon">
             <circle cx="12" cy="12" r="5"/>
             <line x1="12" y1="1" x2="12" y2="3"/>
@@ -176,7 +186,6 @@
         </div>
 
         <div class="control-panel glass-card">
-          <!-- R2 設定ウィザード (初心者向け) -->
           <div class="input-group" style="flex: 1;">
             <label style="display: flex; align-items: center; gap: 6px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -185,23 +194,15 @@
               <span data-i18n="settings.r2.title">Cloudflare R2 (非公式MODアップロード用)</span>
             </label>
             
-            <div class="tutorial-box" style="background: var(--surface-bg); padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; border: 1px solid var(--border-color); display: flex; justify-content: flex-start;">
-              <button class="btn-ghost" id="open-r2-guide-btn" style="color: var(--accent-color); font-weight: 600; display: flex; align-items: center; gap: 8px; border: 1px solid var(--accent-color); border-radius: 6px; padding: 6px 12px;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                </svg>
-                <span data-i18n="settings.r2.guide_title">📖 R2 セットアップガイドを開く</span>
-              </button>
-            </div>
+            <div class="hint-text r2-dashboard-link"><a class="url-link" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Cloudflare Dashboard ↗</a></div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
-              <input type="text" id="r2-account-id" placeholder="Account ID" spellcheck="false" />
-              <input type="text" id="r2-bucket" placeholder="Bucket Name" spellcheck="false" />
+              <input type="text" id="r2-account-id" placeholder="Account ID" data-i18n="settings.r2.account_id_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
+              <input type="text" id="r2-bucket" placeholder="Bucket Name" data-i18n="settings.r2.bucket_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
-              <input type="password" id="r2-access-key" placeholder="Access Key ID" spellcheck="false" />
-              <input type="password" id="r2-secret-key" placeholder="Secret Access Key" spellcheck="false" />
+              <input type="password" id="r2-access-key" placeholder="Access Key ID" data-i18n="settings.r2.access_key_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
+              <input type="password" id="r2-secret-key" placeholder="Secret Access Key" data-i18n="settings.r2.secret_key_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
             </div>
             <div class="input-row">
               <input type="text" id="r2-public-url" placeholder="Public URL (例: https://pub-xxxx.r2.dev)" data-i18n="settings.r2.public_url_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
@@ -281,7 +282,24 @@
             <button class="btn-ghost" id="sync-launcher-btn" data-i18n="sync.loader_open">ローダーも自動導入する</button>
           </div>
         </div>
-      </section>
+
+        <!-- ダウンロード用 ログコンソール -->
+        <section class="log-section glass-card" id="log-section-sync" style="margin-top: 20px;">
+          <div class="section-header">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="4 17 10 11 4 5"/>
+              <line x1="12" y1="19" x2="20" y2="19"/>
+            </svg>
+            <span data-i18n="console.sync">コンソール (同期)</span>
+            <button class="btn-ghost" id="clear-log-btn-sync" data-i18n="console.clear">クリア</button>
+          </div>
+          <div class="log-console" id="log-console-sync">
+            <div class="log-entry info">
+              <span class="log-time">--:--:--</span>
+              <span class="log-msg" data-i18n="console.initial_sync">マニフェストファイルを読み込み、「差分をチェック」を押してください。</span>
+            </div>
+          </div>
+        </section>
 
       <!-- 差分プレビュー -->
       <section class="results-section glass-card" id="diff-section" style="display: none;">
@@ -309,24 +327,6 @@
             <tbody id="diff-tbody"></tbody>
           </table>
         </div>
-
-        <!-- ダウンロード用 ログコンソール -->
-        <section class="log-section glass-card" id="log-section-sync" style="margin-top: 20px;">
-          <div class="section-header">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="4 17 10 11 4 5"/>
-              <line x1="12" y1="19" x2="20" y2="19"/>
-            </svg>
-            <span data-i18n="console.sync">コンソール (同期)</span>
-            <button class="btn-ghost" id="clear-log-btn-sync" data-i18n="console.clear">クリア</button>
-          </div>
-          <div class="log-console" id="log-console-sync">
-            <div class="log-entry info">
-              <span class="log-time">--:--:--</span>
-              <span class="log-msg">マニフェストファイルを読み込み、「差分をチェック」を押してください。</span>
-            </div>
-          </div>
-        </section>
       </section>
 
       <!-- 手動ダウンロードリンク一覧 (Prism Launcher風) -->
@@ -343,6 +343,7 @@
           <span data-i18n="sync.manual_dl_desc">以下のMODはAPIからの自動DLが許可されていないため、ブラウザで手動ダウンロードしてください。</span>
         </div>
         <div id="manual-dl-list" style="padding: 8px 16px;"></div>
+      </section>
       </section>
 
       <!-- ═══ v2.0.0: ワンクリック同期 (公式ランチャー連携) パネル ═══ -->
@@ -649,105 +650,10 @@
       </section>
 
 
-      <!-- 4. Docs Mode -->
-      <section id="panel-docs" class="mode-panel" style="display: none;">
-        
-        <div class="docs-container">
-          <div class="docs-sidebar">
-            <ul id="docs-nav-list">
-              <li class="docs-nav-item active" data-target="docs-intro">はじめに</li>
-              <li class="docs-nav-item" data-target="docs-player">【プレイヤー向け】ダウンロード手順</li>
-              <li class="docs-nav-item" data-target="docs-creator">【制作者向け】マニフェスト生成手順</li>
-              <li class="docs-nav-item" data-target="docs-r2">【制作者向け】Cloudflare R2 設定 (野良MOD)</li>
-            </ul>
-          </div>
-          
-          <div class="docs-content-area" id="docs-content-area">
-            
-            <!-- はじめに -->
-            <div id="docs-intro" class="docs-section">
-              <h3 data-i18n="about.step1_title">ModLinker へようこそ！</h3>
-              <p style="color: var(--text-secondary); margin-bottom: 24px;">ModLinkerのすべての機能とセットアップ手順をここで確認できます。</p>
-              <p data-i18n="about.step1_1">ModLinkerは、お友達やサーバーのメンバーと一緒に、MinecraftのMOD構成をかんたんに揃えるためのツールです。</p>
-              <p data-i18n="about.step1_2">「マニフェストファイル (JSON)」という設計図をやり取りするだけで、みんなと同じMOD環境をすぐに作ることができます！</p>
-              <p>ZIPファイルでの配布とは違い、ModrinthやCurseForgeから直接ダウンロードするため著作権的にクリーンであり、配布の手間も大幅に削減されます。</p>
-            </div>
-
-            <!-- プレイヤー向け -->
-            <div id="docs-player" class="docs-section">
-              <h3 data-i18n="about.step2_title">他の人の環境を取り込む（ダウンロード）</h3>
-              <p data-i18n="about.step2_1">配られたマニフェストファイルを使って、必要なMODを一気にダウンロードします。</p>
-              <ul>
-                <li data-i18n="about.step2_list1"><b>ファイルを選ぶだけ</b>：複雑な操作は不要です。</li>
-                <li data-i18n="about.step2_list2"><b>差分だけをダウンロード</b>：すでに入っているMODはスキップするのでとても速いです。</li>
-              </ul>
-              <div class="note-box">
-                <span data-i18n="about.step2_note">💡 <b>ヒント：</b> 「ダウンロード」タブからJSONファイルを選び、「差分をチェック」を押すだけでOKです！</span>
-              </div>
-            </div>
-
-            <!-- 制作者向け -->
-            <div id="docs-creator" class="docs-section">
-              <h3 data-i18n="about.step3_title">自分の環境を配る（マニフェスト生成）</h3>
-              <p data-i18n="about.step3_1">今のあなたの「mods」フォルダの中身をリストアップし、みんなに配るための設計図を作ります。</p>
-              <ul>
-                <li data-i18n="about.step3_list1"><b>公式MODは自動リンク</b>：Modrinth などの配布元を自動で特定します。</li>
-                <li data-i18n="about.step3_list2"><b>非公式MODはクラウドへ</b>：自作MODなどは Cloudflare R2 に自動でアップロードして共有できます。</li>
-              </ul>
-            </div>
-
-            <!-- R2 設定 -->
-            <div id="docs-r2" class="docs-section">
-              <h3 data-i18n="settings.r2.title">Cloudflare R2 (非公式MODアップロード用)</h3>
-              <p>Cloudflare R2は、月10GBまで無料で使える高速なクラウドストレージです。<br>公式にないMOD（野良MOD）を配布したい場合は、以下の手順でセットアップしてください。</p>
-              
-              <h4>1. バケットの作成</h4>
-              <p><span data-i18n="settings.r2.step1">Cloudflare ダッシュボードにログインし、「R2」を開きます。</span> <a class="url-link" href="https://dash.cloudflare.com/" target="_blank">Cloudflare ダッシュボード</a></p>
-              <p><span data-i18n="settings.r2.step2"><b>「バケットの作成」</b> から好きな名前 (例: <code>my-mod-repo</code>) で作成します。これが <b>Bucket Name</b> になります。</span></p>
-              
-              <h4>2. パブリックURLの設定</h4>
-              <p><span data-i18n="settings.r2.step3">作成したバケットの設定から <b>R2.dev サブドメイン</b> を「許可」にします。</span></p>
-              <p><span class="text-error" data-i18n="settings.r2.step3_warn">※ 注意: これを許可すると、URLを知っている全員がMODをダウンロード可能になります。プライベートなファイルは置かないでください。</span></p>
-              <p><span data-i18n="settings.r2.step3_url">表示されたパブリックURL (<code>https://pub-xxxx.r2.dev</code> 等) が <b>Public URL</b> になります。</span></p>
-              
-              <h4>3. CORSポリシーの設定 (重要)</h4>
-              <p><span data-i18n="settings.r2.step4">設定画面の <b>CORS ポリシー</b> で「CORS ポリシーの追加」から以下を設定してください。これがないと他の人がダウンロードできません。</span></p>
-              <div class="code-block">
-                <button class="copy-btn" data-copy='[
-  {
-    "AllowedOrigins": [
-      "*",
-      "tauri://localhost"
-    ],
-    "AllowedMethods": [
-      "GET"
-    ]
-  }
-]' data-i18n="common.copy">コピー</button>
-                <pre><code>[
-  {
-    "AllowedOrigins": [ "*", "tauri://localhost" ],
-    "AllowedMethods": [ "GET" ]
-  }
-]</code></pre>
-              </div>
-
-              <h4>4. APIトークンの作成</h4>
-              <p><span data-i18n="settings.r2.step5">R2トップページ右上の <b>R2 API トークンの管理</b> から「API トークンの作成」をします。</span></p>
-              <p><span data-i18n="settings.r2.step6">「オブジェクト 読み取りと書き込み」権限で作成します。<br>表示された <b>アクセスキー ID</b> を <b>アクセスキー</b> の欄にコピーしてください。</span></p>
-              <p><span data-i18n="settings.r2.step7">同様に <b>シークレットアクセスキー</b> をコピーして一番上の欄に貼り付けます。</span></p>
-              
-            </div>
-            
-            <div style="height: 100px;"></div> <!-- Scroll padding -->
-          </div>
-        </div>
-      </section>
-
     </main>
 
     <!-- ═══ v2.0.0: 📥 ダウンロード待機モーダル (スマート自動回収) ═══ -->
-    <div class="modal-overlay" id="watch-modal" style="display: none;">
+    <div class="modal-overlay" id="watch-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="watch-title">
       <div class="watch-modal-card glass-card">
         <div class="watch-modal-header">
           <div class="watch-icon" id="watch-icon">
@@ -758,7 +664,7 @@
             </svg>
           </div>
           <div>
-            <h3 data-i18n="watch.title">📥 手動MOD自動回収</h3>
+            <h3 id="watch-title" data-i18n="watch.title">📥 手動MOD自動回収</h3>
             <p class="watch-subtitle" data-i18n="watch.subtitle">ブラウザでのダウンロード完了を待っています。このモーダルを閉じると監視は自動停止します。</p>
           </div>
           <div class="watch-phase-badge" id="watch-phase-badge" data-i18n="watch.phase.waiting">待機中</div>
