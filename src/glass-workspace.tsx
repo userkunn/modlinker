@@ -11,18 +11,18 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
 const panelOptics: GlassOptics = {
-  bendMode: 'radial', refraction: 0.85, bendDepth: 0.58, bendCurve: 11,
-  borderColor: '#e1e8ff', borderAlpha: 0.37, borderWidth: 0.8,
-  outlineColor: '#060b1b', outlineAlpha: 0.12, outlineWidth: 0.3,
-  frostMix: 0.8, saturation: 1.15, dispersion: 0, light: 0.75, shadow: 0,
+  bendMode: 'radial', refraction: 1.05, bendDepth: 0.65, bendCurve: 12,
+  borderColor: '#edf3ff', borderAlpha: 0.48, borderWidth: 0.8,
+  outlineColor: '#172749', outlineAlpha: 0.15, outlineWidth: 0.3,
+  frostMix: 0.85, saturation: 1.08, dispersion: 0, light: 0.85, reflection: 0.75, shadow: 0,
 };
 const shellOptics: GlassOptics = {
-  ...panelOptics, refraction: 0.65, borderAlpha: 0.24, outlineAlpha: 0.08, light: 0.55,
+  ...panelOptics, refraction: 0.7, borderAlpha: 0.25, outlineAlpha: 0.08, light: 0.6, reflection: 0.55,
 };
 const controlOptics: GlassOptics = {
-  borderColor: '#e1e8ff', borderAlpha: 0.3, borderWidth: 0.7,
-  outlineColor: '#101735', outlineAlpha: 0.08, outlineWidth: 0.25,
-  refraction: 0.8, dispersion: 0, light: 0.8, shadow: 0.25,
+  borderColor: '#edf3ff', borderAlpha: 0.38, borderWidth: 0.7,
+  outlineColor: '#172749', outlineAlpha: 0.10, outlineWidth: 0.25,
+  refraction: 0.9, dispersion: 0, light: 0.8, reflection: 0.7, shadow: 0.25,
 };
 const navigationOptics: GlassOptics = {
   ...controlOptics,
@@ -104,7 +104,7 @@ function SurfacePortal({ host, kind }: Surface) {
   return createPortal(
     <GlassLayer
       material="clear"
-      tint={modal || dropdown ? 0.2 : shell ? 0.08 : panel ? 0.12 : navigation ? 0.1 : 0.14}
+      tint={modal || dropdown ? 0.24 : shell ? 0.1 : panel ? 0.15 : navigation ? 0.1 : 0.14}
       blur={modal || dropdown ? 1 : 0}
       except={exceptOf(host)}
       optics={shell ? shellOptics : panel ? panelOptics : navigation ? navigationOptics : controlOptics}

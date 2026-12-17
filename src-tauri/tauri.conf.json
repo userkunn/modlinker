@@ -23,7 +23,11 @@
         "center": true,
         "transparent": true,
         "decorations": false,
-        "shadow": false
+        "shadow": false,
+        "windowEffects": {
+          "effects": ["acrylic", "underWindowBackground"],
+          "state": "active"
+        }
       }
     ],
     "security": {
