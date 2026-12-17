@@ -25,7 +25,7 @@
         "decorations": false,
         "shadow": false,
         "windowEffects": {
-          "effects": ["acrylic", "underWindowBackground"],
+          "effects": ["blur", "underWindowBackground"],
           "state": "active"
         }
       }
