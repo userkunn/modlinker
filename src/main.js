@@ -26,9 +26,6 @@ let navModeSync, navModeGenerate, navSettingsBtn;
 let panelSync, panelGenerate, panelSettings;
 let headerTitleText;
 
-// テーマ
-let themeToggleBtn, themeIcon, themeText;
-
 // 設定
 let cfApiKeyInput, cfKeySaveBtn, cfKeyClearBtn;
 let r2AccountIdInput, r2BucketInput, r2AccessKeyInput, r2SecretKeyInput, r2PublicUrlInput;
@@ -119,11 +116,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   statusIndicator = document.getElementById("status-indicator");
   exportManifestBtn = document.getElementById("export-manifest-btn");
 
-  themeToggleBtn = document.getElementById("theme-toggle-btn");
-  themeIcon = document.getElementById("theme-icon");
-  themeText = document.getElementById("theme-text");
-
-    // i18n & Custom Select Init
+  // i18n & Custom Select Init
   if (window.i18n) {
     const container = document.getElementById("locale-custom-select-container");
     const initialLocale = window.i18n.detectLocale();
@@ -195,7 +188,6 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   // 動的テキストの更新用（モード切替時などに再適用する場合）
   function updateDynamicTexts() {
-    updateThemeUI(document.documentElement.classList.contains("theme-light"));
     if (loadedManifestContent.trim()) refreshSyncLoaderHint();
     if (managedProfiles.length) renderManagedProfiles();
     const generatedLoader = document.getElementById("generated-loader-value");
@@ -214,16 +206,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  // ── テーマ初期化（最優先） ──
-  const savedTheme = localStorage.getItem("theme");
-  const isLight = savedTheme ? (savedTheme === "light") : false;
-  if (isLight) {
-    document.documentElement.classList.add("theme-light");
-  } else {
-    document.documentElement.classList.remove("theme-light");
-  }
-  document.documentElement.classList.toggle("dark", !isLight);
-  updateThemeUI(isLight);
   initializeWorkspacePaths();
 
   // ── イベントリスナー登録（nullガード付き） ──
@@ -251,7 +233,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   updateGenerateLoaderControls();
   if (startDiffBtn) startDiffBtn.addEventListener("click", handleCheckDiff);
   if (executeDownloadBtn) executeDownloadBtn.addEventListener("click", handleExecuteDownload);
-  if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleTheme);
   if (cfKeySaveBtn) cfKeySaveBtn.addEventListener("click", saveCfApiKey);
   if (cfKeyClearBtn) cfKeyClearBtn.addEventListener("click", clearCfApiKey);
 
@@ -342,17 +323,10 @@ async function getR2Config() {
   }
 }
 
-function syncNativeTheme(isLight) {
-  const win = window.__TAURI__?.window?.getCurrentWindow?.();
-  if (!win?.setTheme) return;
-  Promise.resolve().then(() => win.setTheme(isLight ? 'light' : 'dark')).catch(error => console.warn('Window theme:', error));
-}
-
 function setupWindowControls() {
   const api = window.__TAURI__?.window;
   const win = api?.getCurrentWindow?.();
   if (!win) return;
-  syncNativeTheme(document.documentElement.classList.contains('theme-light'));
   const titlebar = document.getElementById('window-titlebar');
   const maximize = document.getElementById('window-maximize');
   const minimize = document.getElementById('window-minimize');
@@ -427,36 +401,6 @@ function switchMode(mode) {
   if (mode === 'launcher') refreshManagedProfiles();
   const main = document.getElementById('main-content');
   if (main) main.scrollTop = 0;
-}
-
-// ── テーマ切替 ──
-function toggleTheme() {
-  const isLight = document.documentElement.classList.toggle("theme-light");
-  localStorage.setItem("theme", isLight ? "light" : "dark");
-  document.documentElement.classList.toggle("dark", !isLight);
-  updateThemeUI(isLight);
-  syncNativeTheme(isLight);
-}
-function updateThemeUI(isLight) {
-  if (isLight) {
-    themeText.setAttribute("data-i18n", "nav.theme.dark"); if (window.i18n) { themeText.textContent = window.i18n.t("nav.theme.dark"); } else { themeText.textContent = "ダークモード"; }
-    themeToggleBtn?.setAttribute('aria-label', themeText.textContent);
-    themeIcon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>`;
-  } else {
-    themeText.setAttribute("data-i18n", "nav.theme.light"); if (window.i18n) { themeText.textContent = window.i18n.t("nav.theme.light"); } else { themeText.textContent = "ライトモード"; }
-    themeToggleBtn?.setAttribute('aria-label', themeText.textContent);
-    themeIcon.innerHTML = `
-      <circle cx="12" cy="12" r="5"/>
-      <line x1="12" y1="1" x2="12" y2="3"/>
-      <line x1="12" y1="21" x2="12" y2="23"/>
-      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-      <line x1="1" y1="12" x2="3" y2="12"/>
-      <line x1="21" y1="12" x2="23" y2="12"/>
-      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-    `;
-  }
 }
 
 // ── 進捗リスナー ──

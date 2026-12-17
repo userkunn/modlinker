@@ -32,11 +32,13 @@ test('native transparency and window controls are explicitly configured', () => 
   assert.equal(window.transparent, true);
   assert.equal(window.decorations, false);
   assert.equal(window.shadow, false);
+  assert.equal(window.theme, 'Light');
   assert.deepEqual(window.windowEffects, { effects: ['blur', 'underWindowBackground'], state: 'active' });
   assert.equal(config.app.withGlobalTauri, true);
   assert.equal(config.app.macOSPrivateApi, true);
   assert.match(read('src-tauri/Cargo.toml'), /tauri = \{ version = "2", features = \["macos-private-api"\] \}/);
-  for (const permission of ['core:window:allow-minimize', 'core:window:allow-toggle-maximize', 'core:window:allow-close', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-internal-toggle-maximize', 'core:window:allow-set-theme']) assert.ok(capability.permissions.includes(permission), permission);
+  for (const permission of ['core:window:allow-minimize', 'core:window:allow-toggle-maximize', 'core:window:allow-close', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-internal-toggle-maximize']) assert.ok(capability.permissions.includes(permission), permission);
+  assert.equal(capability.permissions.includes('core:window:allow-set-theme'), false);
   const html = read('src/index.html');
   assert.match(html, /data-tauri-drag-region="deep"/);
   assert.equal((html.match(/data-resize="(?:North|South|East|West|NorthEast|NorthWest|SouthEast|SouthWest)"/g) || []).length, 8);
@@ -66,31 +68,47 @@ test('official glass is mounted throughout the workspace and local fonts are bun
   for (const name of ['latin', 'jp', 'sc', 'tc', 'kr', 'thai']) assert.ok(readFileSync(new URL(`../src/assets/fonts/modlinker-${name}.woff2`, import.meta.url)).length > 1000, name);
 });
 
-test('glass balances native transparency, readable type and visible rims in both themes', () => {
-  const css = read('src/styles.css');
+test('the workspace has one bright glass treatment, not a light/dark preference', () => {
+  const html = read('src/index.html');
   const js = read('src/main.js');
-  const dark = css.match(/:root\[data-runtime="tauri"\] \{([^}]+)\}/)[1];
-  const light = css.match(/:root\[data-runtime="tauri"\]\.theme-light \{([^}]+)\}/)[1];
-  for (const [name, theme] of [['dark', dark], ['light', light]]) {
-    const alpha = Number(theme.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1]);
-    assert.ok(alpha >= 0.1 && alpha <= 0.2, `${name} face is clear and translucent: ${alpha}`);
-    assert.match(theme, /--glass-rim/);
+  const css = read('src/styles.css');
+  assert.doesNotMatch(html, /theme-toggle|theme-icon|theme-text|nav\.theme|localStorage\.getItem\(['"]theme/);
+  assert.doesNotMatch(js, /themeToggle|toggleTheme|syncNativeTheme|savedTheme|setTheme|localStorage\.(?:getItem|setItem)\(['"]theme/);
+  assert.doesNotMatch(css, /\.theme-light|\.dark|prefers-color-scheme/);
+  assert.match(css, /color-scheme: light/);
+  assert.match(css, /--text-primary: #ffffff/);
+  assert.match(css, /--text-secondary: #eff4fa/);
+  assert.match(css, /--glass-tint: #edf3fa/);
+  assert.equal((css.match(/--glass-tint:/g) || []).length, 1);
+  assert.match(css, /\.liquid-hero-card\[data-glass-tone\] \{ color: var\(--text-primary\); \}/);
+  assert.match(css, /\.hero-primary, \.hero-secondary \{[^}]*color: #fff !important/);
+  for (const file of readdirSync(new URL('../src/i18n', import.meta.url))) {
+    if (!file.endsWith('.json')) continue;
+    const locale = JSON.parse(read(`src/i18n/${file}`));
+    assert.equal(Object.keys(locale).some(key => key.startsWith('nav.theme')), false, file);
   }
-  assert.equal((css.match(/--glass-tint: #101827/g) || []).length, 2);
+});
+
+test('glass balances native transparency, readable type and visible rims', () => {
+  const css = read('src/styles.css');
+  const native = css.match(/:root\[data-runtime="tauri"\] \{([^}]+)\}/)[1];
+  const browser = css.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
+  const nativeFace = native.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
+  assert.ok(Number(browser) > 0 && Number(browser) <= 0.1, `browser face is clear: ${browser}`);
+  assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= 0.1, `native face is clear: ${nativeFace}`);
+  assert.match(native, /--glass-rim/);
   assert.match(css, /--glass-workspace: transparent/);
-  assert.match(css, /--glass-face-gradient: linear-gradient\(105deg, rgba\(5, 10, 20, \.38\), rgba\(5, 10, 20, \.22\) 48%, rgba\(5, 10, 20, \.05\) 82%/);
-  assert.match(css, /--glass-text-shadow: 0 1px 3px rgba\(0, 0, 0, \.65\)/);
+  assert.match(css, /--glass-face-gradient: linear-gradient\(105deg, rgba\(8, 12, 20, \.16\), rgba\(8, 12, 20, \.06\) 43%/);
+  assert.match(css, /--glass-text-shadow: 0 1px 3px rgba\(0, 0, 0, \.72\)/);
   assert.match(css, /\.hero-copy h2 \{ font-weight: 600; \}/);
   assert.match(css, /\.header-title h2 \{ font-weight: 550; \}/);
   assert.match(css, /\[data-glass-host\] > canvas \{ z-index: -2 !important; \}/);
   assert.match(css, /inset 0 1px 0 var\(--glass-highlight\), inset 1px 0 0 var\(--glass-highlight\)/);
-  assert.match(css, /\.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.38;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 58%, #000 100%\)/);
-  assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{\s*opacity: \.12;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 42%, #000 100%\)/);
+  assert.match(css, /\.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.28;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 64%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 48%, #000 100%\)/);
   assert.match(css, /:root\[data-runtime="tauri"\] \.main-content \{ background: var\(--glass-workspace\); \}/);
   assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\]:not\(\[data-glass-ready\]\)/);
-  assert.match(js, /syncNativeTheme\(document\.documentElement\.classList\.contains\('theme-light'\)\)/);
-  assert.match(js, /syncNativeTheme\(isLight\)/);
-  assert.match(js, /win\.setTheme\(isLight \? 'light' : 'dark'\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \[data-glass-host\]:not\(\[data-glass-ready\]\)/);
 });
 
 test('bezel optics and tint stay clear in the workspace and hero', () => {
@@ -98,11 +116,14 @@ test('bezel optics and tint stay clear in the workspace and hero', () => {
   const hero = read('src/liquid-ui.tsx');
   const api = read('src/liquid-glass/glass-layer.tsx');
   for (const field of ['bendMode', 'refraction', 'bendDepth', 'rimShine', 'dispersion', 'fresnel']) assert.match(api, new RegExp(`\\b${field}\\?`), field);
-  assert.match(workspace, /bendMode: 'bezel', refraction: 1\.6, bendDepth: 0\.28, rimShine: 0\.75/);
-  assert.match(workspace, /dispersion: 0\.08/);
-  assert.match(workspace, /tint=\{modal \|\| dropdown \? 0\.18 : shell \? 0\.05 : panel \? 0\.08 : navigation \? 0\.05 : 0\.1\}/);
-  assert.match(workspace, /blur=\{modal \|\| dropdown \? 3 : panel \? 2 : 0\}/);
-  assert.match(hero, /tint=\{0\.08\} blur=\{2\}/);
-  assert.match(hero, /bendMode: 'bezel', bendDepth: 0\.27, rimShine: 0\.8/);
-  assert.match(hero, /refraction: 1\.6, dispersion: 0\.08/);
+  assert.match(workspace, /tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1\.6, bendDepth: 0\.28, rimShine: 0\.75/);
+  assert.match(workspace, /dispersion: 0\.06/);
+  assert.match(workspace, /tint=\{modal \|\| dropdown \? 0\.12 : shell \? 0\.03 : panel \? 0\.05 : navigation \? 0\.04 : 0\.08\}/);
+  assert.match(workspace, /blur=\{modal \|\| dropdown \? 2 : panel \? 1 : 0\}/);
+  assert.match(workspace, /attributeFilter: \['lang'\]/);
+  assert.match(hero, /tint=\{0\.05\} blur=\{1\}/);
+  assert.match(hero, /tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0\.27, rimShine: 0\.7/);
+  assert.match(hero, /refraction: 1\.6, dispersion: 0\.06/);
+  assert.match(hero, /tint=\{0\.12\}/);
+  assert.match(hero, /tint=\{0\.06\}/);
 });

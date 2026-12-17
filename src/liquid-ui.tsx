@@ -34,14 +34,14 @@ function Hero() {
   }, []);
   return <>
     <GlassStyles />
-    <GlassCard className="liquid-hero-card rounded-[26px]" tint={0.08} blur={2} optics={{ bendMode: 'bezel', bendDepth: 0.27, rimShine: 0.8, borderColor: '#f4f8ff', borderAlpha: 0.54, borderWidth: 0.9, outlineColor: '#080f20', outlineAlpha: 0.2, outlineWidth: 0.35, refraction: 1.6, dispersion: 0.08, reflection: 0.75 }} aria-label={text('hero.title')}>
+    <GlassCard className="liquid-hero-card rounded-[26px]" tint={0.05} blur={1} optics={{ tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0.27, rimShine: 0.7, borderColor: '#ffffff', borderAlpha: 0.22, borderWidth: 0.8, outlineColor: '#172132', outlineAlpha: 0.08, outlineWidth: 0.3, refraction: 1.6, dispersion: 0.06, reflection: 0.55 }} aria-label={text('hero.title')}>
       <div className="hero-copy">
         <div className="hero-eyebrow"><span />{text('hero.eyebrow')}</div>
         <h2>{text('hero.title')}</h2>
         <p>{text('hero.description')}</p>
         <div className="hero-actions">
-          <GlassButton tint={0.18} className="hero-primary rounded-[14px]" icon={<Play />} iconPosition="start" onClick={() => action('open-official')}>{text('hero.open')}</GlassButton>
-          <GlassButton tint={0.08} className="hero-secondary rounded-[14px]" icon={<Import />} iconPosition="start" onClick={() => action('import-pack')}>{text('hero.import')}</GlassButton>
+          <GlassButton tint={0.12} className="hero-primary rounded-[14px]" icon={<Play />} iconPosition="start" onClick={() => action('open-official')}>{text('hero.open')}</GlassButton>
+          <GlassButton tint={0.06} className="hero-secondary rounded-[14px]" icon={<Import />} iconPosition="start" onClick={() => action('import-pack')}>{text('hero.import')}</GlassButton>
         </div>
         <div className="hero-note"><span>↳</span> {text('hero.note')}</div>
       </div>

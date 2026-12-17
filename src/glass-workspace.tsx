@@ -11,20 +11,20 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
 const panelOptics: GlassOptics = {
-  bendMode: 'bezel', refraction: 1.6, bendDepth: 0.28, rimShine: 0.75,
-  borderColor: '#f4f8ff', borderAlpha: 0.5, borderWidth: 0.85,
-  outlineColor: '#080f20', outlineAlpha: 0.2, outlineWidth: 0.35,
-  frostMix: 0.65, saturation: 1.08, dispersion: 0.08, light: 0.9, reflection: 0.7, fresnel: 1.1, shadow: 0,
+  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.6, bendDepth: 0.28, rimShine: 0.75,
+  borderColor: '#ffffff', borderAlpha: 0.20, borderWidth: 0.75,
+  outlineColor: '#172132', outlineAlpha: 0.08, outlineWidth: 0.3,
+  frostMix: 0.55, saturation: 1.05, dispersion: 0.06, light: 0.8, reflection: 0.55, fresnel: 0.85, shadow: 0,
 };
 const shellOptics: GlassOptics = {
   ...panelOptics, bendMode: 'radial', refraction: 0.75, bendDepth: 0.55, bendCurve: 12,
   borderAlpha: 0.28, outlineAlpha: 0.10, light: 0.65, reflection: 0.55, dispersion: 0,
 };
 const controlOptics: GlassOptics = {
-  bendMode: 'bezel', refraction: 1.25, bendDepth: 0.32, rimShine: 0.7,
-  borderColor: '#f4f8ff', borderAlpha: 0.48, borderWidth: 0.7,
-  outlineColor: '#080f20', outlineAlpha: 0.12, outlineWidth: 0.25,
-  dispersion: 0.06, light: 0.9, reflection: 0.75, shadow: 0.25,
+  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.25, bendDepth: 0.32, rimShine: 0.6,
+  borderColor: '#ffffff', borderAlpha: 0.28, borderWidth: 0.7,
+  outlineColor: '#172132', outlineAlpha: 0.08, outlineWidth: 0.25,
+  dispersion: 0.06, light: 0.75, reflection: 0.55, shadow: 0.15,
 };
 const navigationOptics: GlassOptics = {
   ...controlOptics,
@@ -106,8 +106,8 @@ function SurfacePortal({ host, kind }: Surface) {
   return createPortal(
     <GlassLayer
       material="clear"
-      tint={modal || dropdown ? 0.18 : shell ? 0.05 : panel ? 0.08 : navigation ? 0.05 : 0.1}
-      blur={modal || dropdown ? 3 : panel ? 2 : 0}
+      tint={modal || dropdown ? 0.12 : shell ? 0.03 : panel ? 0.05 : navigation ? 0.04 : 0.08}
+      blur={modal || dropdown ? 2 : panel ? 1 : 0}
       except={exceptOf(host)}
       optics={shell ? shellOptics : panel ? panelOptics : navigation ? navigationOptics : controlOptics}
       swell={!shell && !panel && (navigation || host.matches('.btn-primary, .btn-icon, .btn-danger, .memory-chip, .window-controls button'))}
@@ -135,21 +135,21 @@ export function GlassWorkspace() {
       if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) queue();
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    let themeFrame = 0;
-    const theme = new MutationObserver(() => {
-      if (themeFrame) return;
-      themeFrame = requestAnimationFrame(() => { themeFrame = 0; refreshGlass(); });
+    let layoutFrame = 0;
+    const layout = new MutationObserver(() => {
+      if (layoutFrame) return;
+      layoutFrame = requestAnimationFrame(() => { layoutFrame = 0; refreshGlass(); });
     });
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'lang'] });
-    theme.observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
+    layout.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    layout.observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
     window.addEventListener('modlinker:locale', refreshGlass);
     document.fonts?.addEventListener('loadingdone', refreshGlass);
     markCanvases();
     return () => {
       observer.disconnect();
-      theme.disconnect();
+      layout.disconnect();
       if (frame) cancelAnimationFrame(frame);
-      if (themeFrame) cancelAnimationFrame(themeFrame);
+      if (layoutFrame) cancelAnimationFrame(layoutFrame);
       window.removeEventListener('modlinker:locale', refreshGlass);
       document.fonts?.removeEventListener('loadingdone', refreshGlass);
     };
