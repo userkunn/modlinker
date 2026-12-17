@@ -61,8 +61,8 @@ test('official glass is mounted throughout the workspace and local fonts are bun
   assert.match(glass, /from '\.\/liquid-glass\/glass-layer'/);
   assert.match(css, /data-runtime="tauri"\] \[data-glass-host\] > canvas/);
   assert.match(css, /html, body \{ background: transparent !important; \}/);
-  assert.match(read('src/index.html'), /href="fonts\.css"/);
-  assert.match(read('src/index.html'), /src="assets\/glass-wallpaper\.jpg"/);
+  assert.match(read('src/index.html'), /href="fonts\.css(?:\?[^"]*)?"/);
+  assert.match(read('src/index.html'), /src="assets\/glass-wallpaper\.jpg(?:\?[^"]*)?"/);
   assert.ok(readFileSync(new URL('../src/assets/glass-wallpaper.jpg', import.meta.url)).length > 10000);
   assert.match(read('src/assets/glass-wallpaper.svg'), /<svg/);
   for (const name of ['latin', 'jp', 'sc', 'tc', 'kr', 'thai']) assert.ok(readFileSync(new URL(`../src/assets/fonts/modlinker-${name}.woff2`, import.meta.url)).length > 1000, name);
@@ -98,12 +98,21 @@ test('glass balances native transparency, readable type and visible rims', () =>
   assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= 0.1, `native face is clear: ${nativeFace}`);
   assert.match(native, /--glass-rim/);
   assert.match(css, /--glass-workspace: transparent/);
-  assert.match(css, /--glass-face-gradient: linear-gradient\(105deg, rgba\(8, 12, 20, \.16\), rgba\(8, 12, 20, \.06\) 43%/);
+  assert.match(css, /--bg-darkest: transparent/);
+  assert.match(css, /--glass-face-gradient: linear-gradient\(105deg, rgba\(255, 255, 255, \.05\), rgba\(255, 255, 255, \.01\) 43%/);
+  assert.match(css, /--glass-shell-gradient: linear-gradient\(100deg, rgba\(255, 255, 255, \.04\), rgba\(255, 255, 255, \.01\)\)/);
+  assert.match(css, /--glass-input: rgba\(255, 255, 255, \.08\)/);
+  assert.doesNotMatch(css, /#(?:101724|182133|263246)|rgba\(10, 16, 26, \.18\)|rgba\(8, 12, 20, \.16\)|rgba\(5, 5, 15, 0\.7\)/i);
+  assert.match(css, /:root\[data-runtime="browser"\] body \{ background: transparent !important; \}/);
   assert.match(css, /--glass-text-shadow: 0 1px 3px rgba\(0, 0, 0, \.72\)/);
   assert.match(css, /\.hero-copy h2 \{ font-weight: 600; \}/);
   assert.match(css, /\.header-title h2 \{ font-weight: 550; \}/);
   assert.match(css, /\[data-glass-host\] > canvas \{ z-index: -2 !important; \}/);
   assert.match(css, /inset 0 1px 0 var\(--glass-highlight\), inset 1px 0 0 var\(--glass-highlight\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.sidebar\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.30;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 34%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.42;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 62%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.btn-primary\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.45;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 42%, #000 100%\)/);
+  assert.match(css, /\.watch-modal-card\[data-glass-host\]::after, \.custom-select-options\[data-glass-host\]::after \{ background: rgba\(255, 255, 255, \.10\); \}/);
   assert.match(css, /\.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.28;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 64%, #000 100%\)/);
   assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 48%, #000 100%\)/);
   assert.match(css, /:root\[data-runtime="tauri"\] \.main-content \{ background: var\(--glass-workspace\); \}/);
@@ -126,4 +135,23 @@ test('bezel optics and tint stay clear in the workspace and hero', () => {
   assert.match(hero, /refraction: 1\.6, dispersion: 0\.06/);
   assert.match(hero, /tint=\{0\.12\}/);
   assert.match(hero, /tint=\{0\.06\}/);
+});
+
+test('startup errors never replace the workspace title and navigation tolerates missing cached elements', () => {
+  const js = read('src/main.js');
+  const html = read('src/index.html');
+  assert.match(html, /id="header-title-text" data-i18n="header\.sync"/);
+  assert.match(js, /window\.addEventListener\("error", \(e\) => \{\s*console\.error\('\[ModLinker\] Window error:', e\.error \|\| e\.message\);/);
+  assert.match(js, /window\.addEventListener\("unhandledrejection", \(e\) => \{\s*console\.error\('\[ModLinker\] Unhandled rejection:', e\.reason\);/);
+  assert.doesNotMatch(js, /title\.textContent = ["'](?:Error|Rejection):/);
+  assert.match(js, /const title = headerTitleText \|\| document\.getElementById\('header-title-text'\);\s*if \(title\) \{/);
+  assert.match(js, /navModeSync \|\| document\.getElementById\('nav-mode-sync'\)/);
+  assert.match(js, /if \(!maximize \|\| !win\.isMaximized\) return/);
+});
+
+test('workspace CSS, scripts and wallpaper have matching cache-busting URLs', () => {
+  const html = read('src/index.html');
+  const css = read('src/styles.css');
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js', 'assets/glass-wallpaper.jpg']) assert.ok(html.includes(`${asset}?v=2.0.0-clear`), asset);
+  assert.match(css, /assets\/glass-wallpaper\.svg\?v=2\.0\.0-clear/);
 });

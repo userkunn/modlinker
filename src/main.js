@@ -4,14 +4,10 @@
 import { manifestMods, hasManifest, loaderLabel, manualLoaderOverride } from "./manifest-utils.js";
 
 window.addEventListener("error", (e) => {
-  const title = document.getElementById("header-title-text");
-  if (title) title.textContent = "Error: " + e.message;
-  console.error(e.error || e.message);
+  console.error('[ModLinker] Window error:', e.error || e.message);
 });
 window.addEventListener("unhandledrejection", (e) => {
-  const title = document.getElementById("header-title-text");
-  if (title) title.textContent = "Rejection: " + e.reason;
-  console.error(e.reason);
+  console.error('[ModLinker] Unhandled rejection:', e.reason);
 });
 const invoke = window.__TAURI__?.core?.invoke || (async () => { throw new Error("この機能は ModLinker デスクトップアプリで利用できます。"); });
 const listen = window.__TAURI__?.event?.listen || (async () => () => {});
@@ -378,7 +374,12 @@ function switchMode(mode) {
   targetPanel.classList.add('active');
   targetPanel.style.display = 'block';
 
-  const nav = { sync: navModeSync, generate: navModeGenerate, launcher: navLauncherBtn, settings: navSettingsBtn };
+  const nav = {
+    sync: navModeSync || document.getElementById('nav-mode-sync'),
+    generate: navModeGenerate || document.getElementById('nav-mode-generate'),
+    launcher: navLauncherBtn || document.getElementById('nav-launcher-btn'),
+    settings: navSettingsBtn || document.getElementById('nav-settings-btn'),
+  };
   Object.entries(nav).forEach(([name, button]) => {
     if (!button) return;
     button.classList.toggle('active', name === mode);
@@ -388,8 +389,11 @@ function switchMode(mode) {
 
   const titles = { sync: ['header.sync_title', 'MODダウンロード同期'], generate: ['header.generate_title', 'マニフェスト生成 (リスト抽出)'], launcher: ['header.launcher_title', 'パックと起動構成'], settings: ['nav.settings', '設定'] };
   const [key, fallback] = titles[mode];
-  headerTitleText.setAttribute('data-i18n', key);
-  headerTitleText.textContent = window.i18n?.t(key) || fallback;
+  const title = headerTitleText || document.getElementById('header-title-text');
+  if (title) {
+    title.setAttribute('data-i18n', key);
+    title.textContent = window.i18n?.t(key) || fallback;
+  }
 
   const commonGameDir = document.getElementById('common-game-dir');
   const progressSection = document.getElementById('progress-section');
