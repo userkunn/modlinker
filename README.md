@@ -89,7 +89,7 @@ npm install
 # UIのみのプレビュー (http://localhost:4173)
 npm run dev
 
-# デスクトップアプリの開発用起動
+# デスクトップアプリの開発用起動（UIビルド後に専用サーバー 4174 を自動起動）
 npm run tauri dev
 
 # リリースビルドの作成

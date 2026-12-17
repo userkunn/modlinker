@@ -3,6 +3,9 @@ import { stat, readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
 const root = resolve('src');
+const portFlag = process.argv.indexOf('--port');
+const port = Number(portFlag >= 0 ? process.argv[portFlag + 1] : process.env.PORT || 4173);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid development server port');
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
   try {
@@ -15,4 +18,5 @@ const server = createServer(async (req, res) => {
     res.end(await readFile(path));
   } catch { res.writeHead(500); res.end('Server error'); }
 });
-server.listen(Number(process.env.PORT || 4173), '0.0.0.0', () => console.log(`ModLinker UI: http://0.0.0.0:${process.env.PORT || 4173}`));
+server.on('error', error => { console.error(`ModLinker UI could not start on port ${port}: ${error.message}`); process.exit(1); });
+server.listen(port, '0.0.0.0', () => console.log(`ModLinker UI: http://0.0.0.0:${port}`));

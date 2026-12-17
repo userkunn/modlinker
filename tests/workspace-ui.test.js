@@ -41,6 +41,16 @@ test('native transparency and window controls are explicitly configured', () => 
   assert.equal((html.match(/data-resize="(?:North|South|East|West|NorthEast|NorthWest|SouthEast|SouthWest)"/g) || []).length, 8);
 });
 
+test('desktop development waits for the freshly built UI on its own server', () => {
+  const config = JSON.parse(read('src-tauri/tauri.conf.json'));
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(config.build.devUrl, 'http://127.0.0.1:4174');
+  assert.equal(config.build.beforeDevCommand, 'npm run dev:tauri');
+  assert.equal(pkg.scripts['dev:tauri'], 'npm run build:ui && node scripts/dev-server.mjs --port 4174');
+  assert.match(read('scripts/dev-server.mjs'), /process\.argv\.indexOf\('--port'\)/);
+  assert.match(read('scripts/dev-server.mjs'), /Cache-Control': 'no-cache'/);
+});
+
 test('official glass is mounted throughout the workspace and local fonts are bundled', () => {
   const glass = read('src/glass-workspace.tsx');
   const css = read('src/styles.css');

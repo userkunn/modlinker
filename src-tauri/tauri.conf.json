@@ -5,7 +5,8 @@
   "identifier": "com.modlinker.app",
   "build": {
     "frontendDist": "../src",
-    "beforeDevCommand": "npm run build:ui",
+    "devUrl": "http://127.0.0.1:4174",
+    "beforeDevCommand": "npm run dev:tauri",
     "beforeBuildCommand": "npm run build:ui"
   },
   "app": {
