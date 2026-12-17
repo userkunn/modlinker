@@ -11,24 +11,18 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
 const panelOptics: GlassOptics = {
-  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.6, bendDepth: 0.28, rimShine: 0.75,
-  borderColor: '#ffffff', borderAlpha: 0.20, borderWidth: 0.75,
-  outlineColor: '#172132', outlineAlpha: 0.08, outlineWidth: 0.3,
-  frostMix: 0.55, saturation: 1.05, dispersion: 0.06, light: 0.8, reflection: 0.55, fresnel: 0.85, shadow: 0,
+  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 0.65, bendDepth: 0.12, rimShine: 0,
+  borderAlpha: 0, outlineAlpha: 0, rim: 0, frostMix: 0, saturation: 1, dispersion: 0,
+  light: 0.08, reflection: 0, fresnel: 0, inner: 0, caustic: 0, mirror: 0, bevel: 0, shadow: 0, cursorLight: false,
 };
 const shellOptics: GlassOptics = {
-  ...panelOptics, bendMode: 'radial', refraction: 0.75, bendDepth: 0.55, bendCurve: 12,
-  borderAlpha: 0.28, outlineAlpha: 0.10, light: 0.65, reflection: 0.55, dispersion: 0,
+  ...panelOptics, refraction: 0.35, bendDepth: 0.10, light: 0.08,
 };
 const controlOptics: GlassOptics = {
-  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.25, bendDepth: 0.32, rimShine: 0.6,
-  borderColor: '#ffffff', borderAlpha: 0.28, borderWidth: 0.7,
-  outlineColor: '#172132', outlineAlpha: 0.08, outlineWidth: 0.25,
-  dispersion: 0.06, light: 0.75, reflection: 0.55, shadow: 0.15,
+  ...panelOptics, refraction: 0.5, bendDepth: 0.15, light: 0.15,
 };
 const navigationOptics: GlassOptics = {
-  ...controlOptics,
-  borderAlpha: 0.10, outlineAlpha: 0, refraction: 0.8, light: 0.7, rim: 0.5, fresnel: 0.45, reflection: 0.3, rimShine: 0.3, shadow: 0,
+  ...controlOptics, refraction: 0.3, light: 0.08,
 };
 
 function kindOf(host: HTMLElement): SurfaceKind {
@@ -106,12 +100,12 @@ function SurfacePortal({ host, kind }: Surface) {
   return createPortal(
     <GlassLayer
       material="clear"
-      tint={modal || dropdown ? 0.12 : shell ? 0.03 : panel ? 0.05 : navigation ? 0.04 : 0.08}
-      blur={modal || dropdown ? 2 : panel ? 1 : 0}
+      tint={modal || dropdown ? 0.08 : shell ? 0.02 : panel ? 0.03 : navigation ? 0.02 : 0.04}
+      blur={modal || dropdown ? 1 : 0}
       except={exceptOf(host)}
       optics={shell ? shellOptics : panel ? panelOptics : navigation ? navigationOptics : controlOptics}
-      swell={!shell && !panel && (navigation || host.matches('.btn-primary, .btn-icon, .btn-danger, .memory-chip, .window-controls button'))}
-      pull={!shell && !panel && !navigation && host.matches('.btn-primary, .btn-icon')}
+      swell={false}
+      pull={false}
     />,
     host,
   );

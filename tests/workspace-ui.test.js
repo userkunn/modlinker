@@ -68,7 +68,7 @@ test('official glass is mounted throughout the workspace and local fonts are bun
   for (const name of ['latin', 'jp', 'sc', 'tc', 'kr', 'thai']) assert.ok(readFileSync(new URL(`../src/assets/fonts/modlinker-${name}.woff2`, import.meta.url)).length > 1000, name);
 });
 
-test('the workspace has one bright glass treatment, not a light/dark preference', () => {
+test('the workspace has one transparent glass treatment, not a light/dark preference', () => {
   const html = read('src/index.html');
   const js = read('src/main.js');
   const css = read('src/styles.css');
@@ -81,7 +81,7 @@ test('the workspace has one bright glass treatment, not a light/dark preference'
   assert.match(css, /--glass-tint: #edf3fa/);
   assert.equal((css.match(/--glass-tint:/g) || []).length, 1);
   assert.match(css, /\.liquid-hero-card\[data-glass-tone\] \{ color: var\(--text-primary\); \}/);
-  assert.match(css, /\.hero-primary, \.hero-secondary \{[^}]*color: #fff !important/);
+  assert.match(css, /\.hero-primary, \.hero-secondary \{[^}]*color: #fff/);
   for (const file of readdirSync(new URL('../src/i18n', import.meta.url))) {
     if (!file.endsWith('.json')) continue;
     const locale = JSON.parse(read(`src/i18n/${file}`));
@@ -89,52 +89,57 @@ test('the workspace has one bright glass treatment, not a light/dark preference'
   }
 });
 
-test('glass balances native transparency, readable type and visible rims', () => {
+test('cards use a single quiet rim, transparent faces and restrained text', () => {
   const css = read('src/styles.css');
   const native = css.match(/:root\[data-runtime="tauri"\] \{([^}]+)\}/)[1];
   const browser = css.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
   const nativeFace = native.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
-  assert.ok(Number(browser) > 0 && Number(browser) <= 0.1, `browser face is clear: ${browser}`);
-  assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= 0.1, `native face is clear: ${nativeFace}`);
-  assert.match(native, /--glass-rim/);
+  assert.ok(Number(browser) > 0 && Number(browser) <= 0.07, `browser face is clear: ${browser}`);
+  assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= Number(browser), `native face stays clear: ${nativeFace}`);
+  assert.match(native, /--glass-rim|--glass-shell/);
   assert.match(css, /--glass-workspace: transparent/);
   assert.match(css, /--bg-darkest: transparent/);
-  assert.match(css, /--glass-face-gradient: linear-gradient\(105deg, rgba\(255, 255, 255, \.05\), rgba\(255, 255, 255, \.01\) 43%/);
-  assert.match(css, /--glass-shell-gradient: linear-gradient\(100deg, rgba\(255, 255, 255, \.04\), rgba\(255, 255, 255, \.01\)\)/);
-  assert.match(css, /--glass-input: rgba\(255, 255, 255, \.08\)/);
+  assert.match(css, /--glass-input: rgba\(255, 255, 255, \.04\)/);
   assert.doesNotMatch(css, /#(?:101724|182133|263246)|rgba\(10, 16, 26, \.18\)|rgba\(8, 12, 20, \.16\)|rgba\(5, 5, 15, 0\.7\)/i);
+  assert.doesNotMatch(css, /--glass-face-gradient|--glass-shell-gradient|--glass-highlight|\.hero-art|\.hero-cube|\.hero-orbit|box-shadow: 0 0 12px/);
   assert.match(css, /:root\[data-runtime="browser"\] body \{ background: transparent !important; \}/);
-  assert.match(css, /--glass-text-shadow: 0 1px 3px rgba\(0, 0, 0, \.72\)/);
+  assert.match(css, /--glass-text-shadow: 0 1px 2px rgba\(0, 0, 0, \.38\)/);
   assert.match(css, /\.hero-copy h2 \{ font-weight: 600; \}/);
   assert.match(css, /\.header-title h2 \{ font-weight: 550; \}/);
   assert.match(css, /\[data-glass-host\] > canvas \{ z-index: -2 !important; \}/);
-  assert.match(css, /inset 0 1px 0 var\(--glass-highlight\), inset 1px 0 0 var\(--glass-highlight\)/);
-  assert.match(css, /:root\[data-runtime="browser"\] \.sidebar\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.30;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 34%, #000 100%\)/);
-  assert.match(css, /:root\[data-runtime="browser"\] \.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.42;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 62%, #000 100%\)/);
-  assert.match(css, /:root\[data-runtime="browser"\] \.btn-primary\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.45;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 42%, #000 100%\)/);
+  assert.match(css, /\.glass-card\[data-glass-host\]::after, \.liquid-hero-card\[data-glass-host\]::after[^{}]*\{ background: var\(--glass-face\); box-shadow: inset 0 0 0 1px var\(--glass-rim\), 0 6px 18px var\(--glass-depth\); \}/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.sidebar\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 86%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.12;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 86%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="browser"\] \.btn-primary\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.12;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 78%, #000 100%\)/);
   assert.match(css, /\.watch-modal-card\[data-glass-host\]::after, \.custom-select-options\[data-glass-host\]::after \{ background: rgba\(255, 255, 255, \.10\); \}/);
-  assert.match(css, /\.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.28;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 64%, #000 100%\)/);
-  assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 48%, #000 100%\)/);
+  assert.match(css, /\.glass-card\[data-glass-host\] > canvas[^{}]*\{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 86%, #000 100%\)/);
+  assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{\s*opacity: \.10;\s*-webkit-mask-image: radial-gradient\(ellipse at center, transparent 70%, #000 100%\)/);
   assert.match(css, /:root\[data-runtime="tauri"\] \.main-content \{ background: var\(--glass-workspace\); \}/);
   assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\]:not\(\[data-glass-ready\]\)/);
   assert.match(css, /:root\[data-runtime="browser"\] \[data-glass-host\]:not\(\[data-glass-ready\]\)/);
 });
 
-test('bezel optics and tint stay clear in the workspace and hero', () => {
+test('bezel optics are restrained and the hero contains only functional controls', () => {
   const workspace = read('src/glass-workspace.tsx');
   const hero = read('src/liquid-ui.tsx');
   const api = read('src/liquid-glass/glass-layer.tsx');
   for (const field of ['bendMode', 'refraction', 'bendDepth', 'rimShine', 'dispersion', 'fresnel']) assert.match(api, new RegExp(`\\b${field}\\?`), field);
-  assert.match(workspace, /tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1\.6, bendDepth: 0\.28, rimShine: 0\.75/);
-  assert.match(workspace, /dispersion: 0\.06/);
-  assert.match(workspace, /tint=\{modal \|\| dropdown \? 0\.12 : shell \? 0\.03 : panel \? 0\.05 : navigation \? 0\.04 : 0\.08\}/);
-  assert.match(workspace, /blur=\{modal \|\| dropdown \? 2 : panel \? 1 : 0\}/);
+  assert.match(workspace, /tintColor: '#edf3fa', bendMode: 'bezel', refraction: 0\.65, bendDepth: 0\.12, rimShine: 0/);
+  assert.match(workspace, /borderAlpha: 0, outlineAlpha: 0, rim: 0/);
+  assert.match(workspace, /dispersion: 0/);
+  assert.match(workspace, /light: 0\.08, reflection: 0, fresnel: 0/);
+  assert.match(workspace, /tint=\{modal \|\| dropdown \? 0\.08 : shell \? 0\.02 : panel \? 0\.03 : navigation \? 0\.02 : 0\.04\}/);
+  assert.match(workspace, /blur=\{modal \|\| dropdown \? 1 : 0\}/);
+  assert.match(workspace, /swell=\{false\}/);
+  assert.match(workspace, /pull=\{false\}/);
   assert.match(workspace, /attributeFilter: \['lang'\]/);
-  assert.match(hero, /tint=\{0\.05\} blur=\{1\}/);
-  assert.match(hero, /tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0\.27, rimShine: 0\.7/);
-  assert.match(hero, /refraction: 1\.6, dispersion: 0\.06/);
-  assert.match(hero, /tint=\{0\.12\}/);
-  assert.match(hero, /tint=\{0\.06\}/);
+  assert.match(hero, /tint=\{0\.03\} blur=\{0\}/);
+  assert.match(hero, /tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0\.12, rimShine: 0/);
+  assert.match(hero, /refraction: 0\.65, dispersion: 0/);
+  assert.match(hero, /className="hero-primary" onClick=\{\(\) => action\('open-official'\)\}/);
+  assert.match(hero, /className="hero-secondary" onClick=\{\(\) => action\('import-pack'\)\}/);
+  assert.doesNotMatch(hero, /GlassButton|hero-art|hero-cube|hero-orbit/);
+  assert.doesNotMatch(read('src/index.html'), /hero-art|hero-cube|hero-orbit/);
 });
 
 test('startup errors never replace the workspace title and navigation tolerates missing cached elements', () => {
@@ -152,6 +157,6 @@ test('startup errors never replace the workspace title and navigation tolerates 
 test('workspace CSS, scripts and wallpaper have matching cache-busting URLs', () => {
   const html = read('src/index.html');
   const css = read('src/styles.css');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js', 'assets/glass-wallpaper.jpg']) assert.ok(html.includes(`${asset}?v=2.0.0-clear`), asset);
-  assert.match(css, /assets\/glass-wallpaper\.svg\?v=2\.0\.0-clear/);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js', 'assets/glass-wallpaper.jpg']) assert.ok(html.includes(`${asset}?v=2.0.0-card`), asset);
+  assert.match(css, /assets\/glass-wallpaper\.svg\?v=2\.0\.0-card/);
 });
