@@ -32,7 +32,7 @@ function Hero() {
   }, []);
   return <>
     <GlassStyles />
-    <GlassCard className="liquid-hero-card rounded-[20px]" tint={0.03} blur={0} optics={{ tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0.12, rimShine: 0, borderAlpha: 0, outlineAlpha: 0, refraction: 0.65, dispersion: 0, light: 0.08, rim: 0, reflection: 0, fresnel: 0, inner: 0, caustic: 0, mirror: 0, bevel: 0, shadow: 0, cursorLight: false }} aria-label={text('hero.title')}>
+    <GlassCard className="liquid-hero-card rounded-[20px]" tint={0.03} blur={0} optics={{ tintColor: '#edf3fa', bendMode: 'bezel', bendDepth: 0.22, rimShine: 0.18, borderAlpha: 0, outlineAlpha: 0, refraction: 1.3, dispersion: 0, light: 0.25, rim: 0, reflection: 0.12, fresnel: 0.12, inner: 0.08, caustic: 0, mirror: 0, bevel: 0.12, shadow: 0, cursorLight: false }} aria-label={text('hero.title')}>
       <div className="hero-copy">
         <div className="hero-eyebrow">{text('hero.eyebrow')}</div>
         <h2>{text('hero.title')}</h2>

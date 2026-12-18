@@ -748,7 +748,6 @@ body {
    Official GlassLayer is mounted throughout the workspace; input faces retain local contrast.
    ═══════════════════════════════════════════════════════════ */
 body { background: var(--bg-darkest); font-size: 14px; }
-.ambient-background { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .sidebar { position: relative; z-index: 10; background: transparent; border-right: 1px solid var(--glass-border); }
 .sidebar-brand { padding: 25px 19px 21px; gap: 11px; border-bottom: 1px solid var(--glass-border); }
 .brand-icon { width: 41px; height: 41px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.22); box-shadow: none; }
@@ -771,7 +770,7 @@ body { background: var(--bg-darkest); font-size: 14px; }
 .dashboard-hero { margin: 10px 0 0; }
 .liquid-hero-card { position: relative; overflow: hidden; min-height: 150px; padding: 20px 24px; border-radius: 20px; display: block; color: var(--text-primary); }
 .liquid-hero-card[data-glass-tone] { color: var(--text-primary); }
-.hero-fallback { background: var(--glass-face); border: 1px solid var(--glass-rim); box-shadow: 0 6px 18px var(--glass-shadow); }
+.hero-fallback { background: var(--glass-surface), var(--glass-face); border: 1px solid var(--glass-rim); box-shadow: 0 6px 18px var(--glass-shadow); }
 .hero-copy { position: relative; z-index: 2; min-width: 0; }
 .hero-eyebrow { color: var(--text-muted); letter-spacing: 1.1px; font-size: 10px; font-weight: 550; margin-bottom: 6px; }
 .hero-copy h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.4px; margin: 0 0 6px; font-weight: 600; color: var(--text-primary); }
@@ -832,8 +831,8 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* ═══════════════════════════════════════════════════════════
-   Simple transparent cards. The wallpaper (or native desktop) stays visible.
-   A single, quiet rim and a low-opacity face are shared by every card.
+   Transparent glass cards. The native desktop stays visible.
+   A soft surface reflection and a fine edge suggest thickness without decoration.
    ═══════════════════════════════════════════════════════════ */
 :root {
   color-scheme: light;
@@ -845,7 +844,9 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
   --glass-workspace: transparent;
   --glass-rim: rgba(255, 255, 255, .28);
   --glass-rim-soft: rgba(255, 255, 255, .18);
-  --glass-depth: rgba(0, 0, 0, .08);
+  --glass-depth: rgba(0, 0, 0, .13);
+  --glass-surface: linear-gradient(145deg, rgba(255,255,255,.10), rgba(255,255,255,.025) 30%, transparent 57%, rgba(255,255,255,.035));
+  --glass-edge-light: inset 0 1px 0 rgba(255,255,255,.30);
   --glass-input: rgba(255, 255, 255, .04);
   --glass-input-focus: rgba(255, 255, 255, .09);
   --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, .38);
@@ -858,9 +859,8 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
 html, body { background: transparent !important; }
 body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow); }
 :root[data-runtime="browser"] body { background: transparent !important; }
-.ambient-background { position: absolute; display: none; background: #625e56 url('assets/glass-wallpaper.svg?v=2.0.0-card') center / cover no-repeat; }
-:root[data-runtime="browser"] .ambient-background { display: block; }
-.ambient-background img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
+/* Browsers cannot reveal the desktop. Use a neutral, image-free backdrop there only. */
+:root[data-runtime="browser"] { background: #30343a !important; }
 
 .window-titlebar {
   position: fixed; inset: 0 0 auto; height: var(--titlebar-height); display: flex; align-items: center;
@@ -905,16 +905,16 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .main-content > .mode-panel { margin-top: 0; margin-bottom: 0; }
 .main-content > .mode-panel > * { margin-left: 0; margin-right: 0; }
 .main-content > .progress-section { margin-top: 14px; padding: 0 4px; }
-.glass-card { background: var(--glass-face); border-color: var(--glass-rim); box-shadow: 0 6px 18px var(--glass-depth); }
+.glass-card { background: var(--glass-surface), var(--glass-face); border-color: var(--glass-rim); box-shadow: var(--glass-edge-light), 0 6px 18px var(--glass-depth); }
 .glass-card[data-glass-host], .liquid-hero-card[data-glass-host] { box-shadow: none; }
 .glass-card h2, .glass-card h3, .glass-card h4, .glass-card p, .glass-card small, .glass-card .hint-text, .glass-card .hero-note { text-shadow: 0 1px 2px rgba(0, 0, 0, .28); }
 
 [data-glass-host] > canvas { z-index: -2 !important; }
 [data-glass-host]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; }
-.sidebar[data-glass-host]::after { background: var(--glass-shell); box-shadow: inset 0 0 0 1px var(--glass-rim-soft); }
+.sidebar[data-glass-host]::after { background: var(--glass-surface), var(--glass-shell); box-shadow: inset 0 0 0 1px var(--glass-rim-soft), var(--glass-edge-light); }
 .content-header[data-glass-host]::after, .window-titlebar[data-glass-host]::after { content: none; }
-.glass-card[data-glass-host]::after, .liquid-hero-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: var(--glass-face); box-shadow: inset 0 0 0 1px var(--glass-rim), 0 6px 18px var(--glass-depth); }
-.watch-modal-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: rgba(255, 255, 255, .10); }
+.glass-card[data-glass-host]::after, .liquid-hero-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: var(--glass-surface), var(--glass-face); box-shadow: inset 0 0 0 1px var(--glass-rim), var(--glass-edge-light), 0 6px 18px var(--glass-depth); }
+.watch-modal-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: var(--glass-surface), rgba(255, 255, 255, .10); }
 .liquid-hero-card > span[aria-hidden] { display: none; }
 .nav-item[data-glass-host]::after, .btn-ghost[data-glass-host]::after { background: transparent; box-shadow: none; }
 .nav-item[data-glass-host]:hover::after { background: rgba(255,255,255,.07); }
@@ -929,11 +929,11 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .window-controls button[data-glass-host]:hover::after { background: rgba(255,255,255,.10); }
 .window-controls button[data-glass-host]:last-child:hover::after { background: rgba(189,62,101,.55); }
 
-/* Only the very edge is refracted. The card centre is the actual wallpaper/desktop. */
+/* The shader refracts DOM behind the edge; the desktop itself is outside its reach. */
 :root[data-runtime="browser"] .glass-card[data-glass-host] > canvas, :root[data-runtime="browser"] .liquid-hero-card[data-glass-host] > canvas, :root[data-runtime="browser"] .custom-select-options[data-glass-host] > canvas {
-  opacity: .12;
-  -webkit-mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%);
-  mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%);
+  opacity: .32;
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 65%, #000 100%);
+  mask-image: radial-gradient(ellipse at center, transparent 65%, #000 100%);
 }
 :root[data-runtime="browser"] .sidebar[data-glass-host] > canvas { opacity: .10; -webkit-mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); }
 :root[data-runtime="browser"] .btn-primary[data-glass-host] > canvas, :root[data-runtime="browser"] .btn-icon[data-glass-host] > canvas, :root[data-runtime="browser"] .btn-danger[data-glass-host] > canvas, :root[data-runtime="browser"] .memory-chip[data-glass-host] > canvas, :root[data-runtime="browser"] .custom-select-trigger[data-glass-host] > canvas { opacity: .12; -webkit-mask-image: radial-gradient(ellipse at center, transparent 78%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 78%, #000 100%); }
@@ -961,7 +961,7 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 button:focus-visible, .custom-select-trigger:focus-visible { outline: 2px solid rgba(255,255,255,.75); outline-offset: 2px; }
 
 :root[data-runtime="tauri"] [data-glass-host]:not([data-glass-ready]), :root[data-runtime="browser"] [data-glass-host]:not([data-glass-ready]) { background: transparent !important; border-color: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-.hero-fallback:not([data-glass-host]) { background: var(--glass-face); border-color: var(--glass-rim); }
+.hero-fallback:not([data-glass-host]) { background: var(--glass-surface), var(--glass-face); border-color: var(--glass-rim); }
 
 @media (max-width: 950px) {
   .main-content > * { width: calc(100% - 36px); }

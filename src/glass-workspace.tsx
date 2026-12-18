@@ -11,9 +11,9 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
 const panelOptics: GlassOptics = {
-  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 0.65, bendDepth: 0.12, rimShine: 0,
+  tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.3, bendDepth: 0.22, rimShine: 0.18,
   borderAlpha: 0, outlineAlpha: 0, rim: 0, frostMix: 0, saturation: 1, dispersion: 0,
-  light: 0.08, reflection: 0, fresnel: 0, inner: 0, caustic: 0, mirror: 0, bevel: 0, shadow: 0, cursorLight: false,
+  light: 0.25, reflection: 0.12, fresnel: 0.12, inner: 0.08, caustic: 0, mirror: 0, bevel: 0.12, shadow: 0, cursorLight: false,
 };
 const shellOptics: GlassOptics = {
   ...panelOptics, refraction: 0.35, bendDepth: 0.10, light: 0.08,
@@ -58,7 +58,7 @@ function exceptOf(host: HTMLElement) {
     if (parent.matches(selector)) ancestors.push(`:not(${pathOf(parent)})`);
   }
   // Skip sibling glass and canvases, but do not prune ancestor surfaces: otherwise a
-  // nested button never sees the wallpaper behind its card or sidebar in the DOM snapshot.
+  // nested button never sees page content behind its card or sidebar in the DOM snapshot.
   return `[data-glass-host]${ancestors.join('')}`;
 }
 
