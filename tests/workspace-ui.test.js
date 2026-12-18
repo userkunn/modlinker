@@ -33,7 +33,7 @@ test('native transparency and window controls are explicitly configured', () => 
   assert.equal(window.decorations, false);
   assert.equal(window.shadow, false);
   assert.equal(window.theme, 'Light');
-  assert.deepEqual(window.windowEffects, { effects: ['blur', 'underWindowBackground'], state: 'active' });
+  assert.equal(window.windowEffects, undefined, 'do not blur or tint the entire native window');
   assert.equal(config.app.withGlobalTauri, true);
   assert.equal(config.app.macOSPrivateApi, true);
   assert.match(read('src-tauri/Cargo.toml'), /tauri = \{ version = "2", features = \["macos-private-api"\] \}/);
@@ -93,13 +93,15 @@ test('glass cards preserve transparency while showing a fine rim and soft reflec
   const native = css.match(/:root\[data-runtime="tauri"\] \{([^}]+)\}/)[1];
   const browser = css.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
   const nativeFace = native.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
-  assert.ok(Number(browser) > 0 && Number(browser) <= 0.20);
+  assert.ok(Number(browser) > 0 && Number(browser) <= 0.06);
   assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= Number(browser));
   assert.match(css, /--glass-workspace: transparent/);
   assert.match(css, /:root\[data-runtime="browser"\] \{ background: #e5eae7 !important; \}/);
   assert.match(css, /html, body \{ background: transparent !important; \}/);
   assert.match(css, /--glass-surface: radial-gradient/);
-  assert.match(css, /:root\[data-runtime="tauri"\] body \{ background: rgba\(247, 246, 237, \.72\) !important; \}/);
+  assert.match(css, /:root\[data-runtime="tauri"\] body \{ background: transparent !important; \}/);
+  assert.doesNotMatch(css, /rgba\(247, 246, 237, \.72\)/);
+  assert.match(native, /--text-primary: #ffffff/);
   assert.match(css, /--glass-edge-light: inset 0 1px 0/);
   assert.match(css, /--glass-rim-light: linear-gradient/);
   assert.match(css, /background: var\(--glass-rim-light\)/);
@@ -162,6 +164,6 @@ test('startup errors never replace the workspace title and navigation tolerates 
 
 test('workspace CSS and scripts have matching cache-busting URLs', () => {
   const html = read('src/index.html');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-sunlit-menu`), asset);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-clear-glass`), asset);
   assert.doesNotMatch(html, /glass-wallpaper|ambient-background/);
 });

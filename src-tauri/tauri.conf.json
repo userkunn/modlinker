@@ -24,11 +24,7 @@
         "transparent": true,
         "decorations": false,
         "shadow": false,
-        "theme": "Light",
-        "windowEffects": {
-          "effects": ["blur", "underWindowBackground"],
-          "state": "active"
-        }
+        "theme": "Light"
       }
     ],
     "security": {

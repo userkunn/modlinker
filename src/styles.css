@@ -837,32 +837,37 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
   color-scheme: light;
   --titlebar-height: 36px;
   --glass-tint: #fff9e9;
-  --glass-face: rgba(255, 255, 255, .20);
-  --glass-shell: rgba(255, 255, 255, .14);
-  --glass-control: rgba(255, 255, 255, .24);
+  --glass-face: rgba(255, 255, 255, .045);
+  --glass-shell: rgba(255, 255, 255, .035);
+  --glass-control: rgba(255, 255, 255, .10);
   --glass-workspace: transparent;
   --glass-rim: rgba(255, 255, 255, .70);
   --glass-rim-soft: rgba(89, 108, 110, .24);
   --glass-depth: rgba(62, 79, 80, .10);
-  --glass-surface: radial-gradient(ellipse 85% 110% at 0% 0%, rgba(255,248,220,.48), transparent 70%), linear-gradient(165deg, rgba(255,255,255,.42), rgba(255,255,255,.16) 20%, rgba(255,255,255,.04) 55%, rgba(255,255,255,.14));
+  --glass-surface: radial-gradient(ellipse 80% 95% at 0% 0%, rgba(255,248,225,.14), transparent 70%), linear-gradient(165deg, rgba(255,255,255,.14), rgba(255,255,255,.035) 25%, transparent 60%, rgba(255,255,255,.04));
   --glass-rim-light: linear-gradient(145deg, rgba(255,255,250,.95), rgba(255,255,255,.54) 38%, rgba(255,255,255,.28) 65%, rgba(255,255,255,.55));
   --glass-edge-light: inset 0 1px 0 rgba(255,255,255,.30);
-  --glass-input: rgba(255, 255, 255, .24);
-  --glass-input-focus: rgba(255, 255, 255, .44);
+  --glass-input: rgba(255, 255, 255, .10);
+  --glass-input-focus: rgba(255, 255, 255, .22);
   --glass-text-shadow: none;
 }
 :root[data-runtime="tauri"] {
-  --glass-face: rgba(255, 255, 255, .14);
-  --glass-shell: rgba(255, 255, 255, .10);
-  --glass-input: rgba(255, 255, 255, .18);
+  --glass-face: rgba(255, 255, 255, .035);
+  --glass-shell: rgba(255, 255, 255, .025);
+  --glass-input: rgba(255, 255, 255, .08);
+  --text-primary: #ffffff; --text-secondary: #f7faf9; --text-muted: #eef4f2; --text-accent: #ffffff;
+  --accent-primary: #f5faf7; --accent-hover: #ffffff; --accent-secondary: #f1f9fa;
+  --glass-text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.75);
 }
 html, body { background: transparent !important; }
 body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow); }
 :root[data-runtime="browser"] body { background: transparent !important; }
 /* Browsers cannot reveal the desktop. Use a neutral, image-free backdrop there only. */
 :root[data-runtime="browser"] { background: #e5eae7 !important; }
-/* A translucent warm wash keeps native UI light while the real desktop remains visible. */
-:root[data-runtime="tauri"] body { background: rgba(247, 246, 237, .72) !important; }
+/* No full-window veil: native transparency reveals the actual desktop. */
+:root[data-runtime="tauri"] body { background: transparent !important; }
+:root[data-runtime="tauri"] button, :root[data-runtime="tauri"] input, :root[data-runtime="tauri"] textarea, :root[data-runtime="tauri"] select { text-shadow: var(--glass-text-shadow); }
+:root[data-runtime="tauri"] svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.85)); }
 
 .window-titlebar {
   position: fixed; inset: 0 0 auto; height: var(--titlebar-height); display: flex; align-items: center;
@@ -912,7 +917,7 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .main-content > .progress-section { margin-top: 14px; padding: 0 4px; }
 .glass-card { background: var(--glass-surface), var(--glass-face); border-color: var(--glass-rim); box-shadow: var(--glass-edge-light), 0 6px 18px var(--glass-depth); }
 .glass-card[data-glass-host], .liquid-hero-card[data-glass-host] { box-shadow: none; }
-.glass-card h2, .glass-card h3, .glass-card h4, .glass-card p, .glass-card small, .glass-card .hint-text, .glass-card .hero-note { text-shadow: none; }
+.glass-card h2, .glass-card h3, .glass-card h4, .glass-card p, .glass-card small, .glass-card .hint-text, .glass-card .hero-note { text-shadow: var(--glass-text-shadow); }
 
 [data-glass-host] > canvas { z-index: -2 !important; }
 [data-glass-host]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; }
@@ -944,7 +949,7 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .nav-item[data-glass-host]::after, .btn-ghost[data-glass-host]::after { background: transparent; box-shadow: none; }
 .nav-item[data-glass-host]:hover::after { background: rgba(255,255,255,.28); }
 .nav-item[data-glass-host].active::after {
-  background: linear-gradient(130deg, rgba(255,255,255,.62), rgba(255,255,255,.22));
+  background: linear-gradient(130deg, rgba(255,255,255,.24), rgba(255,255,255,.09));
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.72), inset 0 -1px 2px rgba(73,91,91,.12), 0 3px 8px rgba(72,92,92,.08);
 }
 .sidebar-nav .nav-item.active { font-weight: 600; }
