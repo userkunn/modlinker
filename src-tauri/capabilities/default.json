@@ -18,7 +18,6 @@
     "core:window:allow-start-resize-dragging",
     "core:window:allow-is-maximized",
     "core:window:allow-internal-toggle-maximize",
-    "core:window:allow-set-theme",
     "core:event:allow-listen"
   ]
 }

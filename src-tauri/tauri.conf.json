@@ -24,10 +24,7 @@
         "transparent": true,
         "decorations": false,
         "shadow": false,
-        "windowEffects": {
-          "effects": ["acrylic", "underWindowBackground"],
-          "state": "active"
-        }
+        "theme": "Light"
       }
     ],
     "security": {

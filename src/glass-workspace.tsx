@@ -10,23 +10,19 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
-const panelOptics: GlassOptics = {
-  bendMode: 'radial', refraction: 1.05, bendDepth: 0.65, bendCurve: 12,
-  borderColor: '#edf3ff', borderAlpha: 0.48, borderWidth: 0.8,
-  outlineColor: '#172749', outlineAlpha: 0.15, outlineWidth: 0.3,
-  frostMix: 0.85, saturation: 1.08, dispersion: 0, light: 0.85, reflection: 0.75, shadow: 0,
+export const panelOptics: GlassOptics = {
+  tintColor: '#fff9e9', bendMode: 'bezel', refraction: 1.3, bendDepth: 0.22, rimShine: 0.18,
+  borderAlpha: 0, outlineAlpha: 0, rim: 0, frostMix: 0, saturation: 1, dispersion: 0,
+  light: 0.25, reflection: 0.12, fresnel: 0.12, inner: 0.08, caustic: 0, mirror: 0, bevel: 0.12, shadow: 0, cursorLight: false,
 };
 const shellOptics: GlassOptics = {
-  ...panelOptics, refraction: 0.7, borderAlpha: 0.25, outlineAlpha: 0.08, light: 0.6, reflection: 0.55,
+  ...panelOptics, refraction: 0.35, bendDepth: 0.10, light: 0.08,
 };
 const controlOptics: GlassOptics = {
-  borderColor: '#edf3ff', borderAlpha: 0.38, borderWidth: 0.7,
-  outlineColor: '#172749', outlineAlpha: 0.10, outlineWidth: 0.25,
-  refraction: 0.9, dispersion: 0, light: 0.8, reflection: 0.7, shadow: 0.25,
+  ...panelOptics, refraction: 0.5, bendDepth: 0.15, light: 0.15,
 };
 const navigationOptics: GlassOptics = {
-  ...controlOptics,
-  borderAlpha: 0.08, outlineAlpha: 0, refraction: 0.6, light: 0.65, shadow: 0,
+  ...controlOptics, refraction: 0.3, light: 0.08,
 };
 
 function kindOf(host: HTMLElement): SurfaceKind {
@@ -62,7 +58,7 @@ function exceptOf(host: HTMLElement) {
     if (parent.matches(selector)) ancestors.push(`:not(${pathOf(parent)})`);
   }
   // Skip sibling glass and canvases, but do not prune ancestor surfaces: otherwise a
-  // nested button never sees the wallpaper behind its card or sidebar in the DOM snapshot.
+  // nested button never sees page content behind its card or sidebar in the DOM snapshot.
   return `[data-glass-host]${ancestors.join('')}`;
 }
 
@@ -104,12 +100,12 @@ function SurfacePortal({ host, kind }: Surface) {
   return createPortal(
     <GlassLayer
       material="clear"
-      tint={modal || dropdown ? 0.24 : shell ? 0.1 : panel ? 0.15 : navigation ? 0.1 : 0.14}
+      tint={modal || dropdown ? 0.08 : shell ? 0.02 : panel ? 0.03 : navigation ? 0.02 : 0.04}
       blur={modal || dropdown ? 1 : 0}
       except={exceptOf(host)}
       optics={shell ? shellOptics : panel ? panelOptics : navigation ? navigationOptics : controlOptics}
-      swell={!shell && !panel && (navigation || host.matches('.btn-primary, .btn-icon, .btn-danger, .memory-chip, .window-controls button'))}
-      pull={!shell && !panel && !navigation && host.matches('.btn-primary, .btn-icon')}
+      swell={false}
+      pull={false}
     />,
     host,
   );
@@ -133,21 +129,21 @@ export function GlassWorkspace() {
       if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE))) queue();
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    let themeFrame = 0;
-    const theme = new MutationObserver(() => {
-      if (themeFrame) return;
-      themeFrame = requestAnimationFrame(() => { themeFrame = 0; refreshGlass(); });
+    let layoutFrame = 0;
+    const layout = new MutationObserver(() => {
+      if (layoutFrame) return;
+      layoutFrame = requestAnimationFrame(() => { layoutFrame = 0; refreshGlass(); });
     });
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'lang'] });
-    theme.observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
+    layout.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    layout.observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
     window.addEventListener('modlinker:locale', refreshGlass);
     document.fonts?.addEventListener('loadingdone', refreshGlass);
     markCanvases();
     return () => {
       observer.disconnect();
-      theme.disconnect();
+      layout.disconnect();
       if (frame) cancelAnimationFrame(frame);
-      if (themeFrame) cancelAnimationFrame(themeFrame);
+      if (layoutFrame) cancelAnimationFrame(layoutFrame);
       window.removeEventListener('modlinker:locale', refreshGlass);
       document.fonts?.removeEventListener('loadingdone', refreshGlass);
     };
