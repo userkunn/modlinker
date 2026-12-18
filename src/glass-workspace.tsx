@@ -10,7 +10,7 @@ function keyOf(host: HTMLElement) { if (!keys.has(host)) keys.set(host, ++nextKe
 
 const selector = '.window-titlebar, .sidebar, .content-header, .glass-card, .nav-item, .btn-primary, .btn-icon, .btn-ghost, .btn-danger, .memory-chip, .window-controls button, .custom-select-trigger, .custom-select-options';
 
-const panelOptics: GlassOptics = {
+export const panelOptics: GlassOptics = {
   tintColor: '#edf3fa', bendMode: 'bezel', refraction: 1.3, bendDepth: 0.22, rimShine: 0.18,
   borderAlpha: 0, outlineAlpha: 0, rim: 0, frostMix: 0, saturation: 1, dispersion: 0,
   light: 0.25, reflection: 0.12, fresnel: 0.12, inner: 0.08, caustic: 0, mirror: 0, bevel: 0.12, shadow: 0, cursorLight: false,

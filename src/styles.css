@@ -845,8 +845,9 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
   --glass-rim: rgba(255, 255, 255, .28);
   --glass-rim-soft: rgba(255, 255, 255, .18);
   --glass-depth: rgba(0, 0, 0, .13);
-  --glass-surface: linear-gradient(145deg, rgba(255,255,255,.10), rgba(255,255,255,.025) 30%, transparent 57%, rgba(255,255,255,.035));
-  --glass-edge-light: inset 0 1px 0 rgba(255,255,255,.30);
+  --glass-surface: linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.045) 25%, transparent 55%, rgba(255,255,255,.045));
+  --glass-rim-light: linear-gradient(145deg, rgba(255,255,255,.48), rgba(255,255,255,.20) 38%, rgba(255,255,255,.13) 65%, rgba(255,255,255,.27));
+  --glass-edge-light: inset 0 1px 0 rgba(255,255,255,.12);
   --glass-input: rgba(255, 255, 255, .04);
   --glass-input-focus: rgba(255, 255, 255, .09);
   --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, .38);
@@ -911,10 +912,30 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 
 [data-glass-host] > canvas { z-index: -2 !important; }
 [data-glass-host]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; }
-.sidebar[data-glass-host]::after { background: var(--glass-surface), var(--glass-shell); box-shadow: inset 0 0 0 1px var(--glass-rim-soft), var(--glass-edge-light); }
+.sidebar[data-glass-host]::after { --surface-fill: var(--glass-shell); }
 .content-header[data-glass-host]::after, .window-titlebar[data-glass-host]::after { content: none; }
-.glass-card[data-glass-host]::after, .liquid-hero-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: var(--glass-surface), var(--glass-face); box-shadow: inset 0 0 0 1px var(--glass-rim), var(--glass-edge-light), 0 6px 18px var(--glass-depth); }
-.watch-modal-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { background: var(--glass-surface), rgba(255, 255, 255, .10); }
+/* A single, directional 1px rim. Mask out its middle so it never fills the face. */
+.sidebar[data-glass-host]::before, .glass-card[data-glass-host]::before, .liquid-hero-card[data-glass-host]::before, .custom-select-options[data-glass-host]::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; padding: 1px; border-radius: inherit; pointer-events: none;
+  background: var(--glass-rim-light);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.sidebar[data-glass-host]::after, .glass-card[data-glass-host]::after, .liquid-hero-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after {
+  background: var(--glass-surface), var(--surface-fill, var(--glass-face));
+  box-shadow: var(--glass-edge-light), 0 6px 18px var(--glass-depth);
+}
+.watch-modal-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { --surface-fill: rgba(255, 255, 255, .10); }
+/* This filters page content, not a desktop outside the WebView. */
+:root[data-runtime="browser"] .sidebar[data-glass-host]::after,
+:root[data-runtime="browser"] .glass-card[data-glass-host]::after,
+:root[data-runtime="browser"] .liquid-hero-card[data-glass-host]::after,
+:root[data-runtime="browser"] .custom-select-options[data-glass-host]::after {
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+}
 .liquid-hero-card > span[aria-hidden] { display: none; }
 .nav-item[data-glass-host]::after, .btn-ghost[data-glass-host]::after { background: transparent; box-shadow: none; }
 .nav-item[data-glass-host]:hover::after { background: rgba(255,255,255,.07); }
@@ -939,11 +960,9 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 :root[data-runtime="browser"] .btn-primary[data-glass-host] > canvas, :root[data-runtime="browser"] .btn-icon[data-glass-host] > canvas, :root[data-runtime="browser"] .btn-danger[data-glass-host] > canvas, :root[data-runtime="browser"] .memory-chip[data-glass-host] > canvas, :root[data-runtime="browser"] .custom-select-trigger[data-glass-host] > canvas { opacity: .12; -webkit-mask-image: radial-gradient(ellipse at center, transparent 78%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 78%, #000 100%); }
 :root[data-runtime="browser"] .nav-item[data-glass-host] > canvas, :root[data-runtime="browser"] .btn-ghost[data-glass-host] > canvas, :root[data-runtime="browser"] .window-controls button[data-glass-host] > canvas, :root[data-runtime="browser"] .content-header[data-glass-host] > canvas, :root[data-runtime="browser"] .window-titlebar[data-glass-host] > canvas { opacity: 0; }
 :root[data-runtime="tauri"] .main-content { background: var(--glass-workspace); }
-:root[data-runtime="tauri"] [data-glass-host] > canvas { opacity: .10; -webkit-mask-image: radial-gradient(ellipse at center, transparent 70%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 70%, #000 100%); }
-:root[data-runtime="tauri"] .glass-card[data-glass-host] > canvas, :root[data-runtime="tauri"] .liquid-hero-card[data-glass-host] > canvas { opacity: .10; -webkit-mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); }
-:root[data-runtime="tauri"] .sidebar[data-glass-host] > canvas { opacity: .07; -webkit-mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 86%, #000 100%); }
-:root[data-runtime="tauri"] .nav-item[data-glass-host] > canvas, :root[data-runtime="tauri"] .btn-ghost[data-glass-host] > canvas, :root[data-runtime="tauri"] .window-controls button[data-glass-host] > canvas, :root[data-runtime="tauri"] .content-header[data-glass-host] > canvas, :root[data-runtime="tauri"] .window-titlebar[data-glass-host] > canvas { opacity: 0; }
-:root[data-runtime="tauri"] .watch-modal-card[data-glass-host] > canvas, :root[data-runtime="tauri"] .custom-select-options[data-glass-host] > canvas { opacity: .12; }
+/* DOM snapshots cannot sample the native desktop. Do not paint an opaque
+   approximation over real transparency; native glass uses the CSS rim and OS effect. */
+:root[data-runtime="tauri"] [data-glass-host] > canvas { opacity: 0; }
 :root[data-runtime="tauri"] .modal-overlay { background: rgba(255,255,255,.04); backdrop-filter: none; }
 
 .input-row input, .input-group input[type="text"], .input-group input[type="password"], .json-textarea, .opt-select, .opt-block input[type="text"], .custom-select-trigger { background: var(--glass-input); border-color: var(--glass-rim-soft); box-shadow: none; }

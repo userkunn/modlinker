@@ -100,7 +100,12 @@ test('glass cards preserve transparency while showing a fine rim and soft reflec
   assert.match(css, /html, body \{ background: transparent !important; \}/);
   assert.match(css, /--glass-surface: linear-gradient/);
   assert.match(css, /--glass-edge-light: inset 0 1px 0/);
-  assert.match(css, /\.glass-card\[data-glass-host\]::after[^\n]*background: var\(--glass-surface\), var\(--glass-face\)/);
+  assert.match(css, /--glass-rim-light: linear-gradient/);
+  assert.match(css, /background: var\(--glass-rim-light\)/);
+  assert.match(css, /mask-composite: exclude/);
+  assert.match(css, /--surface-fill, var\(--glass-face\)/);
+  assert.match(css, /backdrop-filter: blur\(1px\)/);
+  assert.match(css, /:root\[data-runtime="tauri"\] \[data-glass-host\] > canvas \{ opacity: 0; \}/);
   assert.match(css, /\.hero-fallback:not\(\[data-glass-host\]\) \{ background: var\(--glass-surface\), var\(--glass-face\)/);
   assert.match(css, /:root\[data-runtime="tauri"\] \.main-content \{ background: var\(--glass-workspace\); \}/);
   assert.doesNotMatch(css, /\.hero-art|\.hero-cube|\.hero-orbit|box-shadow: 0 0 12px/);
@@ -114,7 +119,7 @@ test('glass optics and hero keep the restrained material and functional controls
   assert.match(workspace, /swell=\{false\}/);
   assert.match(workspace, /pull=\{false\}/);
   assert.match(workspace, /attributeFilter: \['lang'\]/);
-  assert.match(hero, /refraction: 1\.3, dispersion: 0/);
+  assert.match(hero, /optics=\{panelOptics\}/);
   assert.match(hero, /className="hero-primary" onClick=\{\(\) => action\('open-official'\)\}/);
   assert.match(hero, /className="hero-secondary" onClick=\{\(\) => action\('import-pack'\)\}/);
   assert.doesNotMatch(hero + read('src/index.html'), /GlassButton|hero-art|hero-cube|hero-orbit/);
@@ -134,6 +139,6 @@ test('startup errors never replace the workspace title and navigation tolerates 
 
 test('workspace CSS and scripts have matching cache-busting URLs', () => {
   const html = read('src/index.html');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-glass`), asset);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-glass2`), asset);
   assert.doesNotMatch(html, /glass-wallpaper|ambient-background/);
 });
