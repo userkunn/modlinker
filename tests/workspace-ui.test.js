@@ -126,6 +126,20 @@ test('glass optics and hero keep the restrained material and functional controls
   assert.doesNotMatch(hero + read('src/index.html'), /GlassButton|hero-art|hero-cube|hero-orbit/);
 });
 
+test('sidebar has four accessible navigation actions in a compact list', () => {
+  const html = read('src/index.html');
+  const css = read('src/styles.css');
+  const nav = html.match(/<nav class="sidebar-nav">([\s\S]*?)<\/nav>/)[1];
+  for (const id of ['nav-mode-sync', 'nav-mode-generate', 'nav-launcher-btn', 'nav-settings-btn']) {
+    assert.match(nav, new RegExp(`id="${id}"[^>]*aria-label=`), id);
+  }
+  assert.equal((nav.match(/class="nav-item(?: active)?"/g) || []).length, 4);
+  assert.doesNotMatch(nav, /nav-section-label|style="margin-top/);
+  assert.match(css, /\.sidebar-nav \{ display: flex; flex-direction: column; gap: 4px/);
+  assert.match(css, /\.sidebar-nav \.nav-item span \{[^}]*white-space: normal/);
+  assert.match(css, /\.sidebar-nav \.nav-item\.active::before/);
+});
+
 test('the page heading scrolls with its content rather than sticking above cards', () => {
   const css = read('src/styles.css');
   const header = css.match(/\.content-header \{([^}]+)\}/)[1];
@@ -148,6 +162,6 @@ test('startup errors never replace the workspace title and navigation tolerates 
 
 test('workspace CSS and scripts have matching cache-busting URLs', () => {
   const html = read('src/index.html');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-sunlight`), asset);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-sunlit-menu`), asset);
   assert.doesNotMatch(html, /glass-wallpaper|ambient-background/);
 });

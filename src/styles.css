@@ -844,7 +844,7 @@ body[data-mode="settings"] .dashboard-hero, body[data-mode="launcher"] .dashboar
   --glass-rim: rgba(255, 255, 255, .70);
   --glass-rim-soft: rgba(89, 108, 110, .24);
   --glass-depth: rgba(62, 79, 80, .10);
-  --glass-surface: radial-gradient(ellipse 85% 110% at 0% 0%, rgba(255,248,220,.48), transparent 70%), linear-gradient(150deg, rgba(255,255,255,.30), rgba(255,255,255,.06) 50%, rgba(255,255,255,.13));
+  --glass-surface: radial-gradient(ellipse 85% 110% at 0% 0%, rgba(255,248,220,.48), transparent 70%), linear-gradient(165deg, rgba(255,255,255,.42), rgba(255,255,255,.16) 20%, rgba(255,255,255,.04) 55%, rgba(255,255,255,.14));
   --glass-rim-light: linear-gradient(145deg, rgba(255,255,250,.95), rgba(255,255,255,.54) 38%, rgba(255,255,255,.28) 65%, rgba(255,255,255,.55));
   --glass-edge-light: inset 0 1px 0 rgba(255,255,255,.30);
   --glass-input: rgba(255, 255, 255, .24);
@@ -898,7 +898,10 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .sidebar, .main-content { height: calc(100vh - var(--titlebar-height)); }
 .sidebar { width: calc(var(--sidebar-width) - 16px); min-width: calc(var(--sidebar-width) - 16px); height: calc(100vh - var(--titlebar-height) - 32px); margin: 16px 0 16px 16px; border: 0; border-radius: 20px; overflow: hidden; background: var(--glass-shell); }
 .sidebar-brand { padding: 20px 16px 16px; border-bottom: 1px solid rgba(72,89,95,.16); }
-.sidebar-nav { padding: 14px 10px; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 4px; padding: 18px 10px; }
+.sidebar-nav .nav-item { min-height: 44px; padding: 9px 12px; line-height: 1.35; }
+.sidebar-nav .nav-item span { min-width: 0; white-space: normal; text-align: left; }
+.sidebar-nav #nav-settings-btn { margin-top: 10px; }
 .sidebar-footer { margin: 0 12px 12px; padding: 12px 6px 2px; border-top: 1px solid rgba(72,89,95,.16); }
 .main-content { padding: 0 0 28px; background: var(--glass-workspace); }
 .main-content > * { width: min(860px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
@@ -926,7 +929,7 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 }
 .sidebar[data-glass-host]::after, .glass-card[data-glass-host]::after, .liquid-hero-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after {
   background: var(--glass-surface), var(--surface-fill, var(--glass-face));
-  box-shadow: var(--glass-edge-light), 0 6px 18px var(--glass-depth);
+  box-shadow: var(--glass-edge-light), inset 0 -2px 4px rgba(73, 91, 91, .06), 0 6px 18px var(--glass-depth);
 }
 .watch-modal-card[data-glass-host]::after, .custom-select-options[data-glass-host]::after { --surface-fill: rgba(249, 250, 244, .92); }
 /* This filters page content, not a desktop outside the WebView. */
@@ -939,8 +942,13 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 }
 .liquid-hero-card > span[aria-hidden] { display: none; }
 .nav-item[data-glass-host]::after, .btn-ghost[data-glass-host]::after { background: transparent; box-shadow: none; }
-.nav-item[data-glass-host]:hover::after { background: rgba(255,255,255,.07); }
-.nav-item[data-glass-host].active::after { background: rgba(255,255,255,.10); box-shadow: inset 0 0 0 1px var(--glass-rim-soft); }
+.nav-item[data-glass-host]:hover::after { background: rgba(255,255,255,.28); }
+.nav-item[data-glass-host].active::after {
+  background: linear-gradient(130deg, rgba(255,255,255,.62), rgba(255,255,255,.22));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.72), inset 0 -1px 2px rgba(73,91,91,.12), 0 3px 8px rgba(72,92,92,.08);
+}
+.sidebar-nav .nav-item.active { font-weight: 600; }
+.sidebar-nav .nav-item.active::before { content: ''; position: absolute; left: 3px; top: 50%; width: 3px; height: 18px; border-radius: 2px; background: var(--accent-primary); transform: translateY(-50%); pointer-events: none; }
 .btn-ghost[data-glass-host]:hover::after { background: rgba(255,255,255,.07); }
 .btn-primary[data-glass-host]::after { background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px var(--glass-rim-soft); }
 .btn-primary[data-glass-host]:hover::after, .btn-primary.running[data-glass-host]::after { background: rgba(255,255,255,.20); }
