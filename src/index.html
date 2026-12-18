@@ -12,12 +12,12 @@
     </script>
     <link rel="preload" href="assets/fonts/modlinker-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/fonts/modlinker-jp.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="fonts.css?v=2.0.0-clear-glass" />
-    <link rel="stylesheet" href="liquid.generated.css?v=2.0.0-clear-glass" />
-    <link rel="stylesheet" href="styles.css?v=2.0.0-clear-glass" />
-    <script src="i18n.js?v=2.0.0-clear-glass"></script>
-    <script type="module" src="main.js?v=2.0.0-clear-glass" defer></script>
-    <script type="module" src="liquid-ui.js?v=2.0.0-clear-glass" defer></script>
+    <link rel="stylesheet" href="fonts.css?v=2.0.0-workspace-icons" />
+    <link rel="stylesheet" href="liquid.generated.css?v=2.0.0-workspace-icons" />
+    <link rel="stylesheet" href="styles.css?v=2.0.0-workspace-icons" />
+    <script src="i18n.js?v=2.0.0-workspace-icons"></script>
+    <script type="module" src="main.js?v=2.0.0-workspace-icons" defer></script>
+    <script type="module" src="liquid-ui.js?v=2.0.0-workspace-icons" defer></script>
   </head>
 
   <body data-mode="sync">
@@ -68,7 +68,7 @@
 
         <button class="nav-item" id="nav-launcher-btn" aria-label="パック / 起動構成" data-i18n="nav.launcher" data-i18n-attr="aria-label">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            <path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5M12 12v10M7.5 4.5l9 5v5"/>
           </svg>
           <span data-i18n="nav.launcher">パック / 起動構成</span>
         </button>
@@ -95,7 +95,13 @@
     <main class="main-content" id="main-content">
       <header class="content-header">
         <div class="header-title">
-          <div><div class="header-eyebrow" data-i18n="header.workspace">WORKSPACE / MODLINKER</div><h2 id="header-title-text" data-i18n="header.sync">MODダウンロード同期</h2></div>
+          <div class="header-emblem" aria-hidden="true">
+            <svg class="header-symbol header-symbol-sync" viewBox="0 0 48 48" fill="none"><path d="M8 28v7l16 9 16-9v-7M8 28l16 9 16-9M24 37v7M24 5v23m-8-8 8 8 8-8"/></svg>
+            <svg class="header-symbol header-symbol-generate" viewBox="0 0 48 48" fill="none"><path d="M12 8 24 3l12 5v27l-12 9-12-9V8Z"/><path d="m12 8 12 7 12-7M24 15v6m-7 4 5 3 9-5m-14 8 7 4 7-4"/></svg>
+            <svg class="header-symbol header-symbol-launcher" viewBox="0 0 48 48" fill="none"><path d="m24 4 17 9v21l-17 10-17-10V13L24 4Z"/><path d="m7 13 17 10 17-10M24 23v21M15 8l17 10v9"/></svg>
+            <svg class="header-symbol header-symbol-settings" viewBox="0 0 48 48" fill="none"><path d="m24 4 17 9v21l-17 10L7 34V13L24 4Z"/><path d="M15 18h18M15 24h18M15 30h18"/><circle cx="20" cy="18" r="2.5"/><circle cx="28" cy="24" r="2.5"/><circle cx="20" cy="30" r="2.5"/></svg>
+          </div>
+          <div class="header-copy"><div class="header-eyebrow" data-i18n="header.workspace">WORKSPACE / MODLINKER</div><h2 id="header-title-text" data-i18n="header.sync">MODダウンロード同期</h2></div>
         </div>
         <div class="header-badge">
           <span class="badge" id="mod-count-badge">0 Files</span>
@@ -340,7 +346,7 @@
           <div class="input-group">
             <label style="display: flex; align-items: center; gap: 6px;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                <path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5M12 12v10M7.5 4.5l9 5v5"/>
               </svg>
               <span data-i18n="launcher.manifest_v2">マニフェストファイル (v2対応・v1も読み込み可)</span>
             </label>
@@ -463,7 +469,7 @@
 
           <button class="btn-primary btn-launcher" id="start-launcher-sync-btn">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              <path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5M12 12v10M7.5 4.5l9 5v5"/>
             </svg>
             <span data-i18n="launcher.start">⚡ ワンクリック同期を開始</span>
           </button>
@@ -521,6 +527,7 @@
 
         <div class="glass-card loader-generation-card">
           <div class="section-header">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5M12 12v10M7.5 4.5l9 5v5"/></svg>
             <span data-i18n="generate.loader_title">MODローダー (自動検出・任意で手動指定)</span>
           </div>
           <div class="loader-generation-body">

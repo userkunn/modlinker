@@ -910,8 +910,17 @@ body { padding-top: var(--titlebar-height); text-shadow: var(--glass-text-shadow
 .sidebar-footer { margin: 0 12px 12px; padding: 12px 6px 2px; border-top: 1px solid rgba(72,89,95,.16); }
 .main-content { padding: 0 0 28px; background: var(--glass-workspace); }
 .main-content > * { width: min(860px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
-.main-content > .content-header { min-height: 64px; margin-top: 8px; padding: 18px 0 10px; border: 0; background: transparent; }
-.header-eyebrow { display: none; }
+/* An illustrated marker gives each workspace a clear heading without another card. */
+.main-content > .content-header { min-height: 86px; margin-top: 8px; padding: 16px 0 14px; border: 0; background: transparent; gap: 12px; }
+.header-title { min-width: 0; gap: 14px; }
+.header-copy { min-width: 0; }
+.header-eyebrow { display: block; color: var(--text-muted); letter-spacing: 1.1px; margin-bottom: 4px; }
+.header-emblem { width: 56px; height: 56px; flex: 0 0 56px; display: grid; place-items: center; border-radius: 17px; color: #7466af; background: linear-gradient(145deg, rgba(240,235,255,.32), rgba(187,180,231,.13)); border: 1px solid rgba(170,160,211,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+.header-symbol { display: none; width: 35px; height: 35px; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+body[data-mode="sync"] .header-symbol-sync, body[data-mode="generate"] .header-symbol-generate, body[data-mode="launcher"] .header-symbol-launcher, body[data-mode="settings"] .header-symbol-settings { display: block; }
+body[data-mode="launcher"] .header-badge, body[data-mode="settings"] .header-badge { display: none; }
+:root[data-runtime="tauri"] .header-emblem { color: #fff; background: rgba(219,210,255,.09); border-color: rgba(255,255,255,.35); }
+@media (max-width: 510px) { .header-emblem { width: 42px; height: 42px; flex-basis: 42px; border-radius: 13px; } .header-symbol { width: 28px; height: 28px; } .header-title { gap: 9px; } .header-title h2 { font-size: 16px; } .header-eyebrow { font-size: 9px; } }
 .main-content > .mode-panel { margin-top: 0; margin-bottom: 0; }
 .main-content > .mode-panel > * { margin-left: 0; margin-right: 0; }
 .main-content > .progress-section { margin-top: 14px; padding: 0 4px; }

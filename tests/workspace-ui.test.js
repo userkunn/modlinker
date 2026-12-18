@@ -164,6 +164,19 @@ test('startup errors never replace the workspace title and navigation tolerates 
 
 test('workspace CSS and scripts have matching cache-busting URLs', () => {
   const html = read('src/index.html');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-clear-glass`), asset);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-workspace-icons`), asset);
   assert.doesNotMatch(html, /glass-wallpaper|ambient-background/);
+});
+
+
+test('workspace heading presents a mode-specific illustrated icon and scrolls normally', () => {
+  const html = read('src/index.html');
+  const css = read('src/styles.css');
+  assert.match(html, /class="header-emblem" aria-hidden="true"/);
+  assert.match(html, /class="header-eyebrow" data-i18n="header.workspace"/);
+  for (const mode of ['sync', 'generate', 'launcher', 'settings']) {
+    assert.ok(html.includes(`header-symbol-${mode}`), mode);
+    assert.ok(css.includes(`body[data-mode="${mode}"] .header-symbol-${mode}`), mode);
+  }
+  assert.match(css, /body\[data-mode="settings"\] \.header-badge \{ display: none; \}/);
 });
