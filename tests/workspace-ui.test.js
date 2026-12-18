@@ -75,12 +75,12 @@ test('the workspace has one transparent glass treatment, not a light/dark prefer
   assert.doesNotMatch(js, /themeToggle|toggleTheme|syncNativeTheme|savedTheme|setTheme|localStorage\.(?:getItem|setItem)\(['"]theme/);
   assert.doesNotMatch(css, /\.theme-light|\.dark|prefers-color-scheme/);
   assert.match(css, /color-scheme: light/);
-  assert.match(css, /--text-primary: #ffffff/);
-  assert.match(css, /--text-secondary: #eff4fa/);
-  assert.match(css, /--glass-tint: #edf3fa/);
+  assert.match(css, /--text-primary: #25343b/);
+  assert.match(css, /--text-secondary: #334a53/);
+  assert.match(css, /--glass-tint: #fff9e9/);
   assert.equal((css.match(/--glass-tint:/g) || []).length, 1);
   assert.match(css, /\.liquid-hero-card\[data-glass-tone\] \{ color: var\(--text-primary\); \}/);
-  assert.match(css, /\.hero-primary, \.hero-secondary \{[^}]*color: #fff/);
+  assert.match(css, /\.hero-primary, \.hero-secondary \{[^}]*color: var\(--text-primary\)/);
   for (const file of readdirSync(new URL('../src/i18n', import.meta.url))) {
     if (!file.endsWith('.json')) continue;
     const locale = JSON.parse(read(`src/i18n/${file}`));
@@ -93,12 +93,13 @@ test('glass cards preserve transparency while showing a fine rim and soft reflec
   const native = css.match(/:root\[data-runtime="tauri"\] \{([^}]+)\}/)[1];
   const browser = css.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
   const nativeFace = native.match(/--glass-face: rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)[1];
-  assert.ok(Number(browser) > 0 && Number(browser) <= 0.07);
+  assert.ok(Number(browser) > 0 && Number(browser) <= 0.20);
   assert.ok(Number(nativeFace) > 0 && Number(nativeFace) <= Number(browser));
   assert.match(css, /--glass-workspace: transparent/);
-  assert.match(css, /:root\[data-runtime="browser"\] \{ background: #30343a !important; \}/);
+  assert.match(css, /:root\[data-runtime="browser"\] \{ background: #e5eae7 !important; \}/);
   assert.match(css, /html, body \{ background: transparent !important; \}/);
-  assert.match(css, /--glass-surface: linear-gradient/);
+  assert.match(css, /--glass-surface: radial-gradient/);
+  assert.match(css, /:root\[data-runtime="tauri"\] body \{ background: rgba\(247, 246, 237, \.72\) !important; \}/);
   assert.match(css, /--glass-edge-light: inset 0 1px 0/);
   assert.match(css, /--glass-rim-light: linear-gradient/);
   assert.match(css, /background: var\(--glass-rim-light\)/);
@@ -125,6 +126,14 @@ test('glass optics and hero keep the restrained material and functional controls
   assert.doesNotMatch(hero + read('src/index.html'), /GlassButton|hero-art|hero-cube|hero-orbit/);
 });
 
+test('the page heading scrolls with its content rather than sticking above cards', () => {
+  const css = read('src/styles.css');
+  const header = css.match(/\.content-header \{([^}]+)\}/)[1];
+  assert.match(header, /position: relative/);
+  assert.doesNotMatch(header, /position: sticky|position: fixed/);
+  assert.match(read('src/index.html'), /<header class="content-header">/);
+});
+
 test('startup errors never replace the workspace title and navigation tolerates missing cached elements', () => {
   const js = read('src/main.js');
   const html = read('src/index.html');
@@ -139,6 +148,6 @@ test('startup errors never replace the workspace title and navigation tolerates 
 
 test('workspace CSS and scripts have matching cache-busting URLs', () => {
   const html = read('src/index.html');
-  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-glass2`), asset);
+  for (const asset of ['fonts.css', 'liquid.generated.css', 'styles.css', 'i18n.js', 'main.js', 'liquid-ui.js']) assert.ok(html.includes(`${asset}?v=2.0.0-sunlight`), asset);
   assert.doesNotMatch(html, /glass-wallpaper|ambient-background/);
 });
