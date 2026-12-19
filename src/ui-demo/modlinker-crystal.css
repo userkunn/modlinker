@@ -272,6 +272,7 @@ select:focus-visible {
   flex-direction: row;
   border-radius: 28px;
   overflow: hidden;
+  contain: layout paint;
   will-change: transform, opacity;
   animation: crystalCardEnter 240ms var(--ease-out-quint) both;
 }
@@ -650,6 +651,9 @@ select:focus-visible {
   overflow-y: auto;
   overflow-x: hidden;
   color: var(--ink-primary);
+  /* スクロール時にガラス枠の上下縁でピタッと美しくフェードアウトさせ、はみ出しを防止 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 22px, #000 calc(100% - 22px), transparent 100%);
 }
 
 .main-content > * {

@@ -504,3 +504,9 @@ ame や displayName をパースする処理 (extract_mod_name) を実装。同�
 - 【思考】: 未追跡のローカル素材(sample.mp4 / UI仕様書.txt / 既存未追跡のsrc-tauri/src/pipeline.rs)を誤って混入させないよう、今回のUI刷新・モーション改善・WebGLリキッドグラス・ウィンドウ角丸および関連テスト・logs.mdのみを選別してステージングし、origin/mainへpushする。
 - 【増設または改造及び削減したところ】: 今回の変更一式をmainブランチへコミット＆push。
 - 【出力結果】: 全テスト(12/12)合格を確認のうえコミット＆push実施。
+
+[2026-12-19 22:11:37]
+- 【プロンプト】: スクロールするとはみ出す問題がある（ガラス枠の上線より上にボタンが突き抜けるスクリーンショット添付）
+- 【思考】: 根本原因を特定。起動時のcrystalCardEnter(transform: scale(0.985) translate3d(0, 6px, 0))再生中にcrystal-shell.jsがcard.getBoundingClientRect()で座標取得し、そのままResizeObserverがtransform終了時に発火しないため、WebGLガラス枠が約10px下にズレて固定されていた。DOM側の実際のクリップ枠は10px上にあったため、スクロールした要素がガラス枠の上線を超えてはみ出して見えていた。offsetLeft/offsetTop/offsetWidth/offsetHeightの確定レイアウト座標へ切り替え、animationend再同期とcontain: layout paint、さらに.main-content上下端の22pxソフトフェードマスクを追加して完全に解消した。
+- 【増設または改造及び削減したところ】: src/ui-demo/crystal-shell.js (getBoundingClientRectからoffsetLeft/Top/Width/Height確定レイアウト座標へ変更＋animationend再描画), src/ui-demo/modlinker-crystal.css (.crystal-cardにcontain: layout paint追加、.main-contentに上下22pxのmask-imageフェード追加)。
+- 【出力結果】: node --check・npm test (12/12合格)・npm run build:ui 正常完了。960x560画面のスクリーンショットにてWebGLガラス枠とDOMクリップ境界が1pxのズレもなく完全一致し、上下スクロール端も美しくフェードすることを視覚確認済み。

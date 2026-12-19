@@ -121,11 +121,13 @@ function initCrystalShell() {
 
     if (!engine) return;
 
-    const cRect = card.getBoundingClientRect();
-    const sRect = sidebar.getBoundingClientRect();
-    const cardW = Math.max(1, cRect.width);
-    const cardH = Math.max(1, cRect.height);
-    const splitX = Math.min(0.32, Math.max(0.16, sRect.width / cardW));
+    // CSS transform アニメーション(crystalCardEnter等)の影響を受けない確定レイアウト座標を使用
+    // （getBoundingClientRect だとアニメ途中の縮小・ズレ座標で WebGL 枠が固定され、スクロール時に枠外へはみ出す）
+    const cardLeft = card.offsetLeft;
+    const cardTop = card.offsetTop;
+    const cardW = Math.max(1, card.offsetWidth);
+    const cardH = Math.max(1, card.offsetHeight);
+    const splitX = Math.min(0.32, Math.max(0.16, sidebar.offsetWidth / cardW));
 
     const isTauriRuntime = document.documentElement.dataset.runtime === 'tauri';
     engine.resize(w, h, window.devicePixelRatio || 1);
@@ -134,8 +136,8 @@ function initCrystalShell() {
     engine.setUnifiedGlass(true);
     engine.setLayout({
       cardRect: {
-        left: cRect.left / w,
-        top: cRect.top / h,
+        left: cardLeft / w,
+        top: cardTop / h,
         width: cardW / w,
         height: cardH / h,
       },
@@ -339,6 +341,7 @@ function initCrystalShell() {
     scheduleRender(false);
     moveActivePill(true);
   });
+  card.addEventListener('animationend', () => scheduleRender(false));
 
   // 初回描画
   syncAndRender(true);
