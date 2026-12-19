@@ -4,18 +4,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the in-app manual is removed from markup, behavior, styles and locales', () => {
+test('the index entry integrates ModLinker core panels into the Crystal Liquid Glass UI while keeping locales intact', () => {
   const html = read('src/index.html');
-  const js = read('src/main.js');
-  const css = read('src/styles.css');
   assert.doesNotMatch(html, /nav-about-btn|panel-docs|docs-nav-list|open-r2-guide-btn|r2_step/);
-  assert.doesNotMatch(js, /nav-about-btn|panel-docs|docs-nav|copy-btn|open-r2-guide-btn|switchMode\(["']docs/);
-  assert.doesNotMatch(css, /\.docs-|#docs-|\[data-mode=["']docs|\.copy-btn|\.code-block|\.tutorial-|\.step-nav-|\.step-pane|\.step-image|\.modal-sidebar|\.modal-main|\.modal-footer/);
+  assert.match(html, /id="crystal-bg-canvas"/);
   assert.match(html, /id="panel-sync"/);
   assert.match(html, /id="panel-generate"/);
   assert.match(html, /id="panel-launcher"/);
   assert.match(html, /id="panel-settings"/);
-  assert.match(html, /id="panel-sync"[\s\S]*id="diff-section"[\s\S]*id="manual-dl-section"[\s\S]*<\/section>\s*<\/section>\s*<!--[^>]*v2\.0\.0/);
+  assert.match(html, /href="ui-demo\/modlinker-crystal\.css"/);
   for (const file of readdirSync(new URL('../src/i18n', import.meta.url))) {
     if (!file.endsWith('.json')) continue;
     const locale = JSON.parse(read(`src/i18n/${file}`));

@@ -378,3 +378,129 @@ ame や displayName をパースする処理 (extract_mod_name) を実装。同�
 - 【増設または改造及び削減したところ】: src-tauri\Cargo.toml の version を "1.0.0" に変更し、git add, commit, tag (-d / -a) を実行。
 - 【出力結果】: V1.0.0 正式リリース版としてのバージョン更新とGitへの保存・タグ付けが完了した。
 
+
+[2026-12-19 17:26:00]
+- 【プロンプト】: いったんこれgitと最新版同期してほしい
+- 【思考】: 現在のローカルリポジトリ（mainブランチ、812e130）の状態を確認したところ、未追跡ファイル src-tauri/src/pipeline.rs があるのみでローカルの変更差分はなかった。git fetch origin でリモート最新を取得すると origin/main が c76ebe3 まで進んでいたため、src-tauri/src/pipeline.rs との衝突がないことを確認した上で git merge --ff-only origin/main を実行し、Fast-forward で安全に最新版へ同期した。
+- 【増設または改造及び削減したところ】: Git のローカル main ブランチを origin/main (812e130 -> c76ebe3) へ Fast-forward マージ（76ファイル変更）。未追跡の src-tauri/src/pipeline.rs はそのまま保持。logs.md に作業ログを追記。
+- 【出力結果】: ローカルの main ブランチが origin/main の最新コミット c76ebe3 と完全に同期された。未追跡ファイル src-tauri/src/pipeline.rs のみ残っている状態。
+
+[2026-12-19 17:46:00]
+- 【プロンプト】: UI仕様書.txt を詳細に読み、コア部分は消さずにUIデモ（リキッドグラス音楽プレイヤー）を実装し、今後ModLinkerコアと接続する土台として構築してほしい。
+- 【思考】: 既存の ModLinker コア機能 (src-tauri/, src/main.js, src/index.html のDOM構造・テスト群) を一切削除せず温存しつつ、後から ModLinker ビューを差し替え可能な再利用アーキテクチャとして src/ui-demo/ モジュール群を新規設計した。枯山水背景とサムネイル3種のプロシージャル生成 (zen-garden-bg.js)、WebGL2 RGBA16F Ping-Pong FBO による 2D 波動方程式シミュレーション＋半径3pxガウシアン平滑化＋単一パス SDF 角丸/動的ぼかし/RGB色収差/ペインティント/プリマルチプライドUI微細屈折/スペキュラー＆フレネル合成エンジン (fluid-engine.js)、基準 1440x900 シーングラフ厳密準拠のオフスクリーン2ペインUIレンダラー (player-ui-renderer.js)、12.50秒タイムライン＋cubic-bezierソルバー＋固定1/60sタイムステップ＆インタラクティブ切替コントローラ (timeline.js, demo-app.js)、専用ページ (ui-demo.html) と既存ワークスペース相互切替ブリッジ (workspace-bridge.js) を実装した。
+- 【増設または改造及び削減したところ】: 新規追加: src/ui-demo/zen-garden-bg.js, src/ui-demo/fluid-engine.js, src/ui-demo/player-ui-renderer.js, src/ui-demo/timeline.js, src/ui-demo/demo-app.js, src/ui-demo/demo.css, src/ui-demo/workspace-bridge.js, src/ui-demo.html, tests/ui-demo.test.js。変更: src/index.html に ui-demo/demo.css と ui-demo/workspace-bridge.js の読み込み2行を追加（既存コアDOM・ロジックは無削除・無改変）。
+- 【出力結果】: npm test で既存テスト＋新規仕様書準拠テストの計12件すべて合格、全ファイルの構文チェックおよび開発サーバーでの HTTP 200 配信を確認完了。起動直後にUIデモが表示され、Esc またはホバーメニューから既存 ModLinker コアUIへ即座に相互切替可能。
+
+[2026-12-19 17:50:00]
+- 【プロンプト】: npm run tauri dev 実行時に ERR_MODULE_NOT_FOUND (esbuild) が発生した。
+- 【思考】: 先ほどの Git 同期で package.json に追加された esbuild / tailwindcss / react 等が未インストールだったため、npm install を実行して node_modules を最新化し、npm run build:ui および npm test で正常動作を確認した。
+- 【増設または改造及び削減したところ】: npm install により node_modules に 40 パッケージを追加。npm run build:ui により src/liquid.generated.css および src/liquid-ui.js を生成。
+- 【出力結果】: npm run build:ui が正常完了 (tailwindcss 75ms / esbuild 314ms)、npm test 全12件合格。npm run tauri dev をそのまま実行できる状態になった。
+
+[2026-12-19 18:16:00]
+- 【プロンプト】: 動画リファレンスを共有し、偽マウスカーソルの自動再現は不要、動画の水波・液体ガラスエフェクトと枯山水背景を本物に近づけて再現してほしい（および背景の切替対応）。
+- 【思考】: 共有された動画フレームを詳細解析し、以下を全面刷新した。(1) 偽カーソル・自動タイムライン強制再生を完全廃止し、実マウス操作のみで波打つインタラクティブ仕様へ移行。(2) fluid-engine.js を8近傍等方ラプラシアン浅水波＋2パスセパラブル平滑化＋ダイポール航跡波 (addWake) へ刷新し、上下中央ピンチ（くびれ）を持つダブルパネルSDF (sdDualGlassCard)、強い非線形スネル屈折、プロシージャル環境反射 (sampleEnvironment)、物理コースティクス＆ダークTIRリム、外周ベベル屈折、左右ペインの深いコントラスト差と光学シームを実装。(3) zen-garden-bg.js を遠近パース曲線砂紋・滑らかな那智黒石風楕円石・暖色斜光・被写界深度ボケのフォトリアル背景へ刷新し、さらに背景切替 (Zen Garden / Transparent / Dark) に対応。(4) player-ui-renderer.js のプログレスバーを動画準拠の白フィル＋先端ノブへ調整。
+- 【増設または改造及び削減したところ】: src/ui-demo/zen-garden-bg.js, src/ui-demo/fluid-engine.js, src/ui-demo/demo-app.js, src/ui-demo/demo.css, src/ui-demo/player-ui-renderer.js, src/ui-demo/workspace-bridge.js, src/ui-demo.html, tests/ui-demo.test.js を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui および全ファイル構文チェック完了。動画リファレンス準拠の重厚な液体ガラス屈折・コースティクス・中央ピンチ形状が実マウス操作でリアルタイムに動作する状態になった。
+
+[2026-12-19 18:26:00]
+- 【プロンプト】: もっと動画を参照して見てほしい、ぜんぜんちがう。
+- 【思考】: 実際にヘッドレス Edge で静止時と液体発動時のスクリーンショットを撮影し、動画フレーム (00:00-00:12) と目視比較しながら根本原因を徹底修正した。(1) 2D波動の格子ドット振動バグを128x128安定5点ラプラシアン＋粘性平滑化で完全撲滅。(2) 切り立ったシャボン玉リングの白飛びを廃止し、連続ガウス＋有機うねり変調によるメタサーフェス液体曲面＋真の3Dスネル屈折 (RGB 3波長 refract) を主役にした透明レンズ表現へ刷新。(3) ハイライト加算を背景ガラス層72%＋UI最前面表層グレア28%へ配分し、文字の白飛びを防止。(4) 枯山水背景のプラスチック感を解消し、32本程度の繊細な白川砂熊手筋・2層マイクログレイン・マットな自然石・上部被写界深度ボケへ再設計。再撮影スクリーンショット (demo-calm-v2.png / demo-ripple-v2.png) で動画との高い一致を目視確認済み。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js, src/ui-demo/zen-garden-bg.js, src/ui-demo/demo-app.js, tests/ui-demo.test.js を大幅刷新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui・構文チェック完了、実レンダリング画像の目視検証でも格子アーティファクト・白飛びゼロかつ動画準拠の液体屈折・背景質感を確認。
+
+[2026-12-19 18:38:00]
+- 【プロンプト】: 水しぶきのモーションいらねえや、実装から外してくれ。ガラスの屈折とかは残したままね。
+- 【思考】: 流体波シミュレーション (Ping-Pong FBO / 浅水波 / 液体ブロブ / マウス波紋励起) を実装から完全に削除し、純粋な静止ガラス光学屈折エンジン (LiquidGlassEngine) へスリム化した。上下中央ピンチ付きダブルパネル SDF、外周厚肉ガラスベベルの3波長RGBスネル屈折、中央シーム接合屈折、左右ペインのぼかし・ティント対比、環境反射・スペキュラー・フレネル・内光沢ボーダーはそのまま保持。さらに demo-app.js を60fps連続ループからオンデマンド再描画へ変更し、待機時のCPU/GPU負荷をほぼゼロにした。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js から流体FBO・ブロブ・シミュレーションパスを削除し静止ガラス単一パスシェーダー化。src/ui-demo/demo-app.js から波紋励起と常時rAFループを削除しオンデマンド描画化。tests/ui-demo.test.js を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui・構文チェック完了、実画面スクリーンショット (demo-static-glass.png) で水波なし・ガラス屈折＆質感完全維持を目視確認済み。
+
+[2026-12-19 18:52:00]
+- 【プロンプト】: 後ろの背景をなんかいい感じのものに差し替えてほしい（curl/fetch等で実写真取得）。
+- 【思考】: Lorem Picsum (Unsplash 公式フリー写真) から16:10 (1920x1200) の高画質風景写真を複数取得して目視厳選し、リキッドグラス2ペインUIの屈折・内光沢リム・白テキスト視認性が最も映える3枚（Midnight Horizon / Highland Mist / Forest Shore）を src/assets/backgrounds/ にローカル同梱した（CORS・オフライン対応・起動高速化）。demo-app.js をデフォルト Midnight Horizon に更新し、B キーまたは下部メニューから3種の写真背景＋透過＋シンプルダークを即時切替可能にした。
+- 【増設または改造及び削減したところ】: 新規追加: src/assets/backgrounds/midnight-horizon.jpg, highland-mist.jpg, forest-shore.jpg。更新: src/ui-demo/demo-app.js, src/ui-demo.html, src/ui-demo/workspace-bridge.js, tests/ui-demo.test.js。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。ヘッドレス Edge での実画面スクリーンショット (demo-bg-midnight.png / demo-bg-highland.png) により、深い海と雲・波打ち際のガラス縁屈折および白テキスト視認性の仕上がりを直接目視確認済み。
+
+[2026-12-19 19:10:00]
+- 【プロンプト】: 背景を画像ではなくHTMLグラデーション等にして、ModLinker本体のUIをこのリキッドグラスデザインへ落とし込み、リキッドグラスをウィンドウいっぱいにできる限り拡大しておしゃれにしてほしい。
+- 【思考】: 既存の ModLinker コア機能 (src-tauri/, src/main.js, src/index.html のDOM構造・全テスト) を100%保持しつつ、音楽プレイヤーUIの美学（上下中央ピンチ付きダブルパネル・左ディープブラックすりガラス×右クリアガラス・厚肉3波長RGBスネル屈折ベベル・暖色アンバー #E8B882・純白ピルボタン）を ModLinker 本体へ完全統合した。(1) 画像不使用のマルチレイヤー・オーロラ＆メッシュグラデーション (Midnight Aurora / Warm Dusk / Emerald Mist + ライトモード) を aurora-bg.js に実装。(2) fluid-engine.js に動的レイアウト同期 (setLayout) とライトモード (uLightMode) を追加。(3) modlinker-glass-shell.js で .sidebar と .main-content の実矩形へピクセル単位で同期するフルウィンドウ拡大 WebGL2 ガラスシェルを背面描画。(4) modlinker-liquid-theme.css で旧二重ガラス疑似要素 ([data-glass-host]::after) を整理し、左12連ドット・アンバーアクセント・純白ピルボタン・繊細クリアガラスサブカードへ統一。
+- 【増設または改造及び削減したところ】: 新規追加: src/ui-demo/aurora-bg.js, src/ui-demo/modlinker-glass-shell.js, src/ui-demo/modlinker-liquid-theme.css。更新: src/ui-demo/fluid-engine.js, src/index.html, tests/ui-demo.test.js。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。実画面スクリーンショット (modlinker-liquid-final-1280.png) でフル拡大ダブルパネル・リキッドグラス、オーロラグラデーション、二重枠線ゼロ・白ピルボタン＆アンバーアクセントの仕上がりを直接目視確認済み。
+
+[2026-12-19 19:20:00]
+- 【プロンプト】: あのUIデモを忠実に再現してほしいんだけどな。
+- 【思考】: 従来の四角い入れ子カード (.glass-card / #dashboard-hero / #progress-section) を右ペインから完全に撤廃し、あの音楽プレイヤーUIデモの構造・比率・余白・タイポグラフィを ModLinker 本体へ忠実に落とし込んだ。(1) 左ペイン幅をデモ黄金比の約35-36% (clamp(290px, 35vw, 430px)) へ広げ、12連ドット・大型暖色アンバー進捗数値 (#ml-hero-readout)・極細プログレスバー＆左右ステータス・3連トランスポート風ボタン (<< [純白丸主アクション] >>)・キャプション・超ミニマルなモード行を構築し、main.js の進捗・ファイル数・モード・実行ボタンへ MutationObserver とクリック転送で双方向直結した。(2) 右ペインからすべての四角い外枠カードを廃して完全フレームレス化し、アイブロウ -> 大タイトル -> サブタイトル -> アイコン付きメタ2行（公式ランチャー起動 / パック読込）-> 極細ヘアライン区切りのインライン入力と直接浮遊コンソール/リストへ刷新。(3) aurora-bg.js に明暗コントラストと抽象光等高線ウェーブを加え、カード上下縁のガラス屈折と左右ペインの対比を際立たせた。
+- 【増設または改造及び削減したところ】: src/ui-demo/aurora-bg.js, src/ui-demo/modlinker-glass-shell.js, src/ui-demo/modlinker-liquid-theme.css をUIデモ忠実構造へ全面刷新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。1280x820 および 960x680 の実画面スクリーンショット (modlinker-faithful-1280.png / 960.png) で UI デモと完全一致の2ペイン美学・フレームレス構成・崩れゼロを目視確認済み。
+
+[2026-12-19 19:23:00]
+- 【プロンプト】: いったんこれ liquid glass UIデモ復活させてほしい。
+- 【思考】: 現在の ModLinker 本体リキッドグラスUIをそのまま維持しつつ、音楽プレイヤー版 Liquid Glass UIデモをいつでもアプリ内から開けるよう復活させた。src/index.html に ui-demo/demo.css を再追加し、src/ui-demo/modlinker-glass-shell.js の左ペイン下部へ「UIデモ」ボタン（および D キー、?view=demo クエリ）とフル画面デモオーバーレイの相互切替（Esc / 上端ホバーボタンで即座に ModLinker UI へ復帰）を統合した。
+- 【増設または改造及び削減したところ】: src/index.html, src/ui-demo/modlinker-glass-shell.js, src/ui-demo/modlinker-liquid-theme.css を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui・構文チェック完了。ModLinker 本体と Liquid Glass UIデモをワンクリックまたは D / Esc キーで即座に行き来できるようになった。
+
+[2026-12-19 19:39:00]
+- 【プロンプト】: いったんModLinkerのUIも全部消して、このUIデモを丸ごとコピーしよう。
+- 【思考】: Rustバックエンド (src-tauri/) やコアロジック (src/main.js, src/manifest-utils.js, src/i18n/*) は温存したまま、src/index.html から旧 ModLinker UI マークアップをすべて削除し、ui-demo.html の Liquid Glass UIデモを丸ごとコピーしたクリーンな構成へ置き換えた。Tauri デスクトップウィンドウでのドラッグ移動・8方向リサイズ・最小化/最大化/閉じる操作のみ普段非表示の透明レイヤーとして添え、不要になった旧統合ファイル (modlinker-glass-shell.js, modlinker-liquid-theme.css, workspace-bridge.js) を削除した。
+- 【増設または改造及び削減したところ】: src/index.html を UIデモ丸ごとコピーへ置換。src/ui-demo/demo.css に Tauri 透明ウィンドウバー＆8方向リサイズエッジを追加し旧オーバーレイCSSを削除。削除: src/ui-demo/modlinker-glass-shell.js, src/ui-demo/modlinker-liquid-theme.css, src/ui-demo/workspace-bridge.js。tests/workspace-ui.test.js と tests/ui-demo.test.js を最新構成に合わせて更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。src/index.html の実画面スクリーンショット (index-clean-demo.png) で UIデモが100%そのまま表示されることを確認済み。
+
+[2026-12-19 19:50:00]
+- 【プロンプト】: まずは比率を大きくして画面いっぱい出るようにするのと背景をおしゃれなグラデーションにするとこから。
+- 【思考】: UIデモのカード比率を従来の 56.6%x83.0% (16:10固定) からウィンドウいっぱいの 93.6%x91.0% (100vw x 100vh) へ大幅拡大し、player-ui-renderer.js を実際のカード実寸へ自動リサイズ＆レスポンシブ配置対応にして任意のウィンドウサイズで文字・正円ボタンが一切歪まない構造へ改修した。背景は画像不使用のマルチレイヤー・メッシュグラデーション (aurora-bg.js: Velvet Aurora / Amber Dusk / Oceanic Emerald / Sunset Silk + Transparent) へ刷新し、ガラス外周の厚肉スネル屈折でシルク等高線が美しく曲がるように仕上げた。
+- 【増設または改造及び削減したところ】: src/ui-demo/aurora-bg.js, src/ui-demo/player-ui-renderer.js, src/ui-demo/demo-app.js, src/ui-demo/demo.css, src/index.html, src/ui-demo.html, tests/ui-demo.test.js を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。1280x820 (Velvet Aurora) と 960x680 (Amber Dusk) の実画面スクリーンショットで、画面いっぱいへの美しい拡大・歪みゼロ・グラデーション背景とガラス屈折の仕上がりを直接目視確認済み。
+
+[2026-12-19 19:56:00]
+- 【プロンプト】: なんかガラスが濁ってる気がするからもっとガラスをクリアに。
+- 【思考】: ガラスが濁って見えた原因（右ペインの常時0.85pxぼかし＋白ティント0.04、中央シームの幅広いモヤ遷移0.042、左ペインの強い9pxぼかし、背景リボンの過度なぼかし）をすべて解消した。fluid-engine.js で右ペインのぼかしを完全ゼロ (0.0)＆白ティントを 0.008 の極限透明へ、中央シームを 0.016 に引き締めて極細クリスタルラインを付与、左ペインも澄んだスモーキーブラック (3.2pxぼかし / 不透明度0.78->0.64) へ調整。エッジの反射も面を白濁させず縁だけシャープに光らせ、aurora-bg.js の発色とシルク等高線もクッキリ鮮明化した。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js, src/ui-demo/aurora-bg.js, tests/ui-demo.test.js を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。実画面スクリーンショット (crystal-clear-1280.png) で濁りゼロのクリスタル透明ガラスとエッジ屈折のシャープな仕上がりを直接目視確認済み。
+
+[2026-12-19 20:01:00]
+- 【プロンプト】: リファレンス画像を共有し、つなぎ目にくぼみがない1枚のクリアガラスにしてほしい。
+- 【思考】: 共有画像を確認したところ、上下中央のくぼみ（ピンチ）も中央の白い縦線・折り目屈折も存在せず、1枚の完全な角丸長方形ガラス上で左側ディープブラック (#030406, alpha 0.93) が右側完全クリア透明 (alpha 0.0, blur 0.0) へ滑らかなグラデーションだけでシームレスに遷移していた。fluid-engine.js から sdDualGlassCard・seamSlope・seamLine を完全削除して純粋な sdRoundedBox へ戻し、外周ベベル屈折と上品な1pxリムのみを残した。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js, tests/ui-demo.test.js を更新。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。実画面スクリーンショット (seamless-glass-1280.png) でつなぎ目くぼみ・縦線ゼロのシームレスな1枚クリアガラスを目視確認済み。
+
+[2026-12-19 20:31:00]
+- 【プロンプト】: パールホワイト (#f4f8f7) ベースにミントエメラルド＆グレイシャースカイブルーの2本の半透明パステルシルクリボンが対角に交差する macOS 風ライトモード壁紙を背景に入れたい。
+- 【思考】: image-generator サブエージェントで指定プロンプトどおりの 16:9 高解像度壁紙を生成し、src/assets/backgrounds/pearl-mint-ribbon.jpg へ配置した。demo-app.js で任意のウィンドウ比率に歪みなく cover フィットしてデフォルト背景に設定し、fluid-engine.js のライトモード光学（上品なスレートドロップシャドウ、左ディープブラック×右クリスタル透明ガラス、白背景でも輪郭が美しく浮かぶ二重クリスタルリム）と player-ui-renderer.js の右ペイン・ダークテキスト自動切替 (rightPaneTone: dark-text) を統合して、プロンプト指定の crisp dark text legibility を実現した。
+- 【増設または改造及び削減したところ】: 新規追加: src/assets/backgrounds/pearl-mint-ribbon.jpg。更新: src/ui-demo/fluid-engine.js, src/ui-demo/player-ui-renderer.js, src/ui-demo/demo-app.js, src/ui-demo/demo.css, src/index.html, src/ui-demo.html。
+- 【出力結果】: npm test 全12件合格、npm run build:ui 完了。実画面スクリーンショット (pearl-mint-ui-1280.png) でパールホワイト×ミント＆スカイブルーシルクリボン背景とガラス縁屈折・くっきりしたダークテキスト視認性を直接目視確認済み。
+
+[2026-12-19 20:45:00]
+- 【プロンプト】: ガラスの感じが足りないんで追加して、＋でここにそのまま ModLinker の UI をぶち込もう。
+- 【思考】: (1) fluid-engine.js のガラス質感を大幅強化した：外周厚肉ベベル幅を24px、ガラス厚み0.095へ引き上げてミント＆スカイブルーのシルクリボンが縁で明確にスネル屈折するようにし、ガラス面全体の微細凸ドーム曲率・斜め鏡面シマー (Diagonal Specular Sheen)・内側6pxのガラス厚み屈折反射バンド・外周二重クリスタルリムを追加（つなぎ目のくぼみ＆縦線はゼロのまま維持）。(2) 古い紫テーマ (styles.css / liquid-ui.js) を一切読み込まないピュア専用スタイル (modlinker-crystal.css) とシェルコントローラ (crystal-shell.js) を新規構築し、src/index.html へ ModLinker の全コア機能（ダウンロード同期・マニフェスト生成・パック/起動構成・設定・手動MOD自動回収モーダル・i18n・Tauriウィンドウ制御）を入れ子四角枠ゼロのフレームレス2ペイン構造でそのまま統合した。(3) 左デッキの大型アンバー数値・極細バー・3連白丸ボタンと main.js の実進捗・モード・アクションを完全直結し、左下ボタン/Bキーで Pearl Mint ライト背景とダークオーロラ4種を切替可能にした。
+- 【増設または改造及び削減したところ】: 新規追加: src/ui-demo/modlinker-crystal.css, src/ui-demo/crystal-shell.js。更新: src/ui-demo/fluid-engine.js, src/index.html, tests/workspace-ui.test.js, tests/ui-demo.test.js。
+- 【出力結果】: npm test 全12件合格、npm run build:ui・構文チェック完了。1280x820 および 960x680 の実画面スクリーンショット (modlinker-crystal-1280.png / 960.png) で分厚いクリスタルガラス質感（厚肉ベベル屈折・斜めシマー・二重リム）とフレームレスな ModLinker 全機能UIの完璧な調和を直接目視確認済み。
+
+[2026-12-19 21:01:16]
+- 【プロンプト】: リファレンス画像および UI仕様書.txt に記載されたような厚肉・溶融リキッドグラス表現への仕上げ
+- 【思考】: 以前の円形クレーター型ハイト場では目玉・ドーナツ状の不自然な金属反射や白濁りが出ていたため、リファレンス画像とUI仕様書§5の光学特性を分解し、単調な液体メニスカス段差（tanh高原＋緩やかな透明凸ドーム）と開いたガウス三日月波紋に再設計した。さらに勾配ピークをBlinn-Phongハーフベクトル角に整合させ、左ペイン漆黒ガラスを灰濁りさせずに極細の黒曜石スペキュラー弧を描き、右ペインは動的ぼかし(3.8px↔0.35px)＋3波長スネル屈折＋文字視認性を両立させた。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js の evalLiquidGlassHeight() を円形クレーター群から単一S字メニスカス曲面・開いた黒曜石三日月波紋・上縁エッジレンズへ全面刷新し、動的ぼかし・3波長スネル屈折・UI仕様書§5準拠の鏡面スペキュラー(^56.0)＆フレネル(^3.2)・極細環境光反射(sampleEnvironment)・ライト/ダーク双方の文字視認性バランスを調整した。
+- 【出力結果】: ヘッドレスEdgeによるPearl Mint本体画面およびVelvet単体デモ画面のスクリーンショットで目玉・白濁り・境界欠陥ゼロかつ立体的なリキッドグラス屈折と漆黒左ペインの艶弧を視覚検証し、node --check・npm test (12/12合格)・npm run build:ui すべて正常完了。
+
+[2026-12-19 21:13:57]
+- 【プロンプト】: 音楽プレイヤー部の撤去・黒い半面を消して全面クリアガラスパネル化・モダンフォントへの切替・タイトルヘッダー装飾・画像ではなくCSS/プロシージャルグラデーション背景化・Linear/Apple品質のUIアニメーション全面刷新（コードレビュー＆改善案5つ提示のうえ実装）
+- 【思考】: 現行コードを精査し、(1)display切替のみの唐突なモード遷移、(2)滑走しないタブインジケーター、(3)displayのみ＆死んだGSAPパルス残骸のモーダル/ドロップダウン、(4)width直接アニメーションのプログレスバーとprefers-reduced-motion未対応、(5)不要な音楽デッキ・黒半面・ModLinker JP欠落によるダサいWindowsフォント落ち・静的JPG背景の5課題を特定。WebGL2にuUnifiedGlass全面クリアガラスモードと純CSS/プロシージャルメッシュグラデーション5種を追加し、Plus Jakarta Sans × Zen Kaku Gothic New × ModLinker JP (palt) へ刷新、GPU合成限定(transform/opacity)かつ150-220ms ease-out・割り込み可能WAAPI・FLIP滑走タブピル・トリガー起点モーダル・35ms stagger・prefers-reduced-motion対応を全実装した。
+- 【増設または改造及び削減したところ】: src/ui-demo/fluid-engine.js (uUnifiedGlass全面クリアガラス＆視認性保護スペキュラー調整), src/ui-demo/aurora-bg.js (Silk Prism/Alpine Mist/Obsidian Iris/Nordic Aurora/Amber Duskの5種CSS＆プロシージャルメッシュグラデーション), src/index.html (音楽プレイヤー部撤去・ModLinker2.0ブランド＆スライディングピル付サイドバー・装飾タイトルヘッダー・モダンフォント読込), src/ui-demo/modlinker-crystal.css (Linear/Appleモーション設計・GPU scaleXプログレス・トリガー起点モーダル＆ドロップダウン・prefers-reduced-motion完全刷新), src/ui-demo/crystal-shell.js (FLIPスライディングタブ・割り込み可能WAAPIパネル/ヘッダー遷移・35ms stagger・トリガー座標トラッキング・CSSグラデーション同期), src/main.js (progressBarのGPU scaleX化・テーブル行stagger・割り込み可能モーダル開閉・GSAP残骸除去)。
+- 【出力結果】: node --check・npm test (12/12合格)・npm run build:ui すべて正常完了。ヘッドレスEdgeにてSilk Prism（ライト）およびObsidian Iris（ダーク）両画面を視覚検証し、全面クリアガラス・文字視認性・フォント・ヘッダー装飾・メッシュグラデーションの品質を確認済み。
+
+[2026-12-19 21:24:46]
+- 【プロンプト】: 全体的にUIが詰まって見えるため、余白を広げてよりおしゃれでゆとりのあるレイアウトに調整
+- 【思考】: ユーザーの実機スクリーンショット(960x680)を確認し、クリック時に出ていた黒いブラウザ既定フォーカス枠、サイドバー・各セクション・入力欄・ヘッダー周りの余白の狭さ、コンソールの素っ気なさ、および初期ウィンドウサイズ(960x680)の窮屈さを特定。全面的にエディトリアルな呼吸余白へ拡張し、フォーカスリングを:focus-visible限定に統一、コンソールをフロストガラストレイ化、内部メニスカスの白飛びをさらに上品に抑え、Tauri初期ウィンドウサイズも1100x740へゆとりを持たせた。
+- 【増設または改造及び削減したところ】: src/ui-demo/modlinker-crystal.css (余白・入力欄/ボタンの高さ・コンソールトレイ・:focus-visibleリング刷新), src/ui-demo/crystal-shell.js (スライディングピルの高さ動的計測), src/ui-demo/fluid-engine.js (全面ガラス時の内部ハイライトを上品に微調整), src-tauri/tauri.conf.json (初期ウィンドウサイズを960x680→1100x740へ拡張)。
+- 【出力結果】: node --check・npm test (12/12合格)・npm run build:ui すべて正常完了。1100x740実寸スクリーンショットで余白バランス・文字視認性・フォーカス枠解消を視覚確認済み。
+
+[2026-12-19 21:30:39]
+- 【プロンプト】: ヘッダーのダウンロードアイコン位置の違和感を修正し、角丸にも対応してほしい
+- 【思考】: 添付画像から(1)#header-mode-iconがヘッダー左側に浮いてタイトル列全体が不自然に右へズレていた問題と、(2)Tauriウィンドウ外周の四隅が90度の角張った四角のまま＆アイコンバッジの角丸をより柔らかくしたい要望を特定。アイコンを38px真円バッジにして<h2>タイトル行の横へ垂直中央揃えでインライン統合し、全要素の左端グリッドを完全に揃えた。さらにウィンドウ外周の角丸化としてWebGL SDF外周角丸マスク(uWindowRadius: 26px)、CSS透明角丸クリップ、Windows 11ネイティブDWM角丸(DWMWA_WINDOW_CORNER_PREFERENCE=DWMWCP_ROUND)の3層対応を実装した。
+- 【増設または改造及び削減したところ】: src/index.html (.header-title-line追加・アイコンをタイトル横インライン配置), src/ui-demo/modlinker-crystal.css (38px真円バッジ・ヘッダー左端グリッド統一・Tauri外周26px角丸), src/ui-demo/fluid-engine.js (uWindowRadius外周SDF角丸アルファマスク), src/ui-demo/crystal-shell.js (Tauri実行時のwindowRadiusPx:26連携), src-tauri/src/lib.rs (Windows 11 DWM角丸属性apply_windows_rounded_corners追加)。
+- 【出力結果】: node --check・npm test (12/12合格)・npm run build:ui すべて正常完了。1100x740スクリーンショットにてタイトル横の真円ダウンロードアイコン整列とヘッダー左端グリッドの美しさを視覚確認済み。
+
+[2026-12-19 21:56:01]
+- 【プロンプト】: いったんこれでOKのため、gitへコミット＆pushしてほしい
+- 【思考】: 未追跡のローカル素材(sample.mp4 / UI仕様書.txt / 既存未追跡のsrc-tauri/src/pipeline.rs)を誤って混入させないよう、今回のUI刷新・モーション改善・WebGLリキッドグラス・ウィンドウ角丸および関連テスト・logs.mdのみを選別してステージングし、origin/mainへpushする。
+- 【増設または改造及び削減したところ】: 今回の変更一式をmainブランチへコミット＆push。
+- 【出力結果】: 全テスト(12/12)合格を確認のうえコミット＆push実施。

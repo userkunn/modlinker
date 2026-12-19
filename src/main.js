@@ -831,10 +831,14 @@ function setProcessingState(btn, processing, text) {
 }
 
 function updateProgress(ratio, label) {
-  const pct = Math.round(ratio * 100);
-  progressBar.style.width = `${pct}%`;
-  progressPercent.textContent = `${pct}%`;
-  if (label) progressLabel.textContent = label;
+  const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const pct = Math.round(clamped * 100);
+  if (progressBar) {
+    progressBar.style.transform = `scaleX(${clamped})`;
+    progressBar.dataset.progress = String(pct);
+  }
+  if (progressPercent) progressPercent.textContent = `${pct}%`;
+  if (label && progressLabel) progressLabel.textContent = label;
 }
 
 function updateStatusDot(stage) {
@@ -938,8 +942,9 @@ function renderResults(manifest) {
     </div>
   `;
 
-  for (const mod of mods) {
+  mods.forEach((mod, idx) => {
     const tr = document.createElement("tr");
+    tr.style.setProperty("--row-delay", `${Math.min(idx * 30, 180)}ms`);
     const sourceBadge = makeSourceBadge(mod.source);
 
     const urlCell = mod.download_url
@@ -956,7 +961,7 @@ function renderResults(manifest) {
       <td>${urlCell}</td>
     `;
     resultsTbody.appendChild(tr);
-  }
+  });
 
   // ── R2 アップロード提案 ──
   const r2Prompt = document.getElementById("r2-upload-prompt");
@@ -1598,16 +1603,18 @@ async function openWatchModal(gameDir = null) {
     }
   }
 
-  // モーダルを描画
+  // モーダルを描画（トリガー起点 scale(0.95)->1 + opacity の割り込み可能な出現）
   renderWatchTargets();
   setWatchPhase("waiting");
   watchStatusMsg.textContent = "";
   watchDoneBtn.style.display = "none";
   watchCancelBtn.style.display = "";
+  if (watchModal._closeTimer) {
+    clearTimeout(watchModal._closeTimer);
+    watchModal._closeTimer = null;
+  }
   watchModal.style.display = "flex";
-
-  // GSAP パルスアニメーション (待機中)
-  startPulse();
+  requestAnimationFrame(() => watchModal.classList.add("is-open"));
 }
 
 function renderWatchTargets() {
@@ -1631,21 +1638,9 @@ function setWatchPhase(phase) {
   watchPhaseBadge.className = "watch-phase-badge " + phase;
 }
 
-// GSAP パルス
-let pulseAnim = null;
-function startPulse() {
-  if (typeof gsap === "undefined" || !watchIcon) return;
-  pulseAnim?.kill();
-  pulseAnim = gsap.to(watchIcon, {
-    scale: 1.15, opacity: 0.75, duration: 0.9,
-    repeat: -1, yoyo: true, ease: "sine.inOut",
-  });
-}
-function stopPulse() {
-  pulseAnim?.kill();
-  pulseAnim = null;
-  if (watchIcon) gsap.set(watchIcon, { scale: 1, opacity: 1 });
-}
+// ステータス確認の控えめな GPU マイクロフィードバック（過度なバウンス・常時揺れなし）
+function startPulse() {}
+function stopPulse() {}
 
 // watcher イベント処理
 function handleWatcherProgress(ev) {
@@ -1665,8 +1660,14 @@ function handleWatcherProgress(ev) {
   if (ev.phase === "placed") {
     setWatchPhase("placed");
     markTarget(ev.matched_file, "placed");
-    if (typeof gsap !== "undefined") {
-      gsap.fromTo(watchPhaseBadge, { scale: 1.25 }, { scale: 1, duration: 0.4, ease: "back.out(2)" });
+    if (watchPhaseBadge && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && typeof watchPhaseBadge.animate === "function") {
+      watchPhaseBadge.animate(
+        [
+          { transform: "scale(0.95)", opacity: 0.7 },
+          { transform: "scale(1)", opacity: 1 }
+        ],
+        { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
     }
   }
 
@@ -1853,7 +1854,15 @@ function closeWatchModal() {
     watchSession.sessionId = null;
   }
   stopPulse();
-  watchModal.style.display = "none";
+  watchModal.classList.remove("is-open");
+  if (watchModal._closeTimer) clearTimeout(watchModal._closeTimer);
+  const closeDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220;
+  watchModal._closeTimer = setTimeout(() => {
+    if (!watchModal.classList.contains("is-open")) {
+      watchModal.style.display = "none";
+    }
+    watchModal._closeTimer = null;
+  }, closeDelay);
   // 手動DLリストを更新 (未配置のみ)
   currentManualTargets = currentManualTargets.filter(m => {
     const t = watchSession.targets.find(x => x.file_name === m.file_name);

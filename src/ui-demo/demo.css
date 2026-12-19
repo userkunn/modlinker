@@ -1,0 +1,219 @@
+/* リキッドグラス音楽プレイヤー UI デモ用スタイル (16:10 基準ビューポート) */
+
+.lg-demo-body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #f4f8f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Inter', 'SF Pro Display', 'ModLinker Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lg-demo-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f8f7;
+  overflow: hidden;
+}
+
+/* ウィンドウ全体へフル拡大表示（固定アスペクト比による黒帯なし） */
+.lg-demo-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #f4f8f7;
+}
+
+.lg-demo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 仕様書 §3 z-index: 100 macOS風矢印カーソル (1.3% x 2.3%, tip アンカー) */
+.lg-demo-cursor {
+  position: absolute;
+  z-index: 100;
+  width: 1.3%;
+  height: 2.3%;
+  min-width: 14px;
+  min-height: 21px;
+  pointer-events: none;
+  transform: translate(-9%, -6%);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.40));
+  will-change: left, top, opacity;
+}
+
+.lg-demo-cursor svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 控えめな操作ドック（通常は非表示、画面下端ホバーまたは H キーで表示） */
+.lg-demo-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 120;
+  transform: translate(-50%, 14px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.lg-demo-hud.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.lg-demo-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 15, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-hud-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-hud-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.lg-hud-btn.lg-hud-accent {
+  background: rgba(232, 184, 130, 0.22);
+  border-color: rgba(232, 184, 130, 0.55);
+  color: #f4d6b0;
+}
+
+.lg-hud-btn.lg-hud-accent:hover {
+  background: rgba(232, 184, 130, 0.34);
+}
+
+.lg-hud-time {
+  color: rgba(255, 255, 255, 0.72);
+  padding: 0 4px;
+  min-width: 108px;
+  text-align: center;
+}
+
+/* 既存 ModLinker ワークスペース上のオーバーレイ統合用スタイル */
+/* Tauri ウィンドウ上端ドラッグ＆操作バー（普段は完全透明、上端ホバー時のみ出現） */
+.lg-window-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.lg-window-bar:hover,
+.lg-window-bar:focus-within {
+  opacity: 1;
+}
+
+:root[data-runtime='browser'] .lg-window-controls {
+  display: none;
+}
+
+.lg-window-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lg-window-btn {
+  appearance: none;
+  width: 24px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 15, 18, 0.65);
+  color: rgba(255, 255, 255, 0.90);
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.lg-window-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.lg-window-btn.lg-window-close:hover {
+  background: rgba(239, 68, 68, 0.82);
+  border-color: rgba(248, 113, 113, 0.90);
+}
+
+/* Tauri 8方向リサイズエッジ */
+.lg-resize-edge {
+  position: fixed;
+  z-index: 210;
+}
+
+:root[data-runtime='browser'] .lg-resize-edge {
+  display: none;
+}
+
+.lg-resize-edge[data-resize='North'] { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.lg-resize-edge[data-resize='South'] { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.lg-resize-edge[data-resize='East'] { top: 8px; bottom: 8px; right: 0; width: 5px; cursor: ew-resize; }
+.lg-resize-edge[data-resize='West'] { top: 8px; bottom: 8px; left: 0; width: 5px; cursor: ew-resize; }
+.lg-resize-edge[data-resize='NorthEast'] { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.lg-resize-edge[data-resize='NorthWest'] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.lg-resize-edge[data-resize='SouthEast'] { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.lg-resize-edge[data-resize='SouthWest'] { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+
+.lg-demo-host.is-transparent,
+.lg-demo-stage.is-transparent {
+  background: transparent;
+  box-shadow: none;
+}
+
+body.lg-transparent-mode {
+  background: transparent !important;
+}
