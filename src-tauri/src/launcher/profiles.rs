@@ -118,14 +118,94 @@ pub fn read_managed_profile(game_dir: &Path) -> Result<ManagedProfile, String> {
     serde_json::from_slice(&data).map_err(|e| format!("起動構成を読み込めません: {}", e))
 }
 
+/// 公式ランチャーの実際のデータルート (.minecraft) を解決する。
+/// 隔離プロファイル用フォルダ等ではなく、常に公式ランチャーが読み込む .minecraft を優先する。
+pub fn resolve_official_game_root(requested: Option<&str>, official_root: &Path) -> PathBuf {
+    let official_is_real = official_root.join("launcher_profiles.json").exists()
+        || official_root.join("launcher_profiles_microsoft_store.json").exists()
+        || official_root.join("launcher_settings.json").exists()
+        || official_root.join("versions").is_dir();
+    if official_is_real {
+        return official_root.to_path_buf();
+    }
+    if let Some(req) = requested.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(req);
+        if !managed_profile_path(&p).exists() {
+            return p;
+        }
+    }
+    official_root.to_path_buf()
+}
+
+fn same_dir_path(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        if a.eq_ignore_ascii_case(b) {
+            return true;
+        }
+    } else if a == b {
+        return true;
+    }
+    std::fs::canonicalize(a)
+        .ok()
+        .zip(std::fs::canonicalize(b).ok())
+        .is_some_and(|(ca, cb)| ca == cb)
+}
+
+/// 公式ランチャーの launcher_profiles.json に実際にこの起動構成が登録されているか検証する
+pub fn is_registered_in_official(game_root: &Path, profile: &ManagedProfile) -> bool {
+    let path = profiles_path(game_root);
+    let Ok(raw) = std::fs::read(&path) else { return false; };
+    let Ok(value) = serde_json::from_slice::<Value>(&raw) else { return false; };
+    let Some(entries) = value.get("profiles").and_then(Value::as_object) else { return false; };
+    let Some(p) = entries.get(&profile.key) else { return false; };
+    let ver_ok = p.get("lastVersionId").and_then(Value::as_str) == Some(profile.version_id.as_str());
+    let dir_ok = p
+        .get("gameDir")
+        .and_then(Value::as_str)
+        .is_some_and(|d| same_dir_path(d, &profile.game_dir));
+    ver_ok && dir_ok
+}
+
+fn copy_dir_recursive_sync(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(src).map_err(|e| e.to_string())?.flatten() {
+        let s = entry.path();
+        let d = dst.join(entry.file_name());
+        if s.is_dir() {
+            copy_dir_recursive_sync(&s, &d)?;
+        } else if !d.exists() {
+            std::fs::copy(&s, &d).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn register_managed_profile(profile: &mut ManagedProfile) -> Result<String, String> {
     let check = check_launcher_running();
     if check.running { return Err(format!("公式ランチャーが起動中です ({}). 終了してから登録してください。", check.matched_name.unwrap_or_default())); }
+    // 常に公式ランチャーの .minecraft をターゲットにする (過去の誤った game_root も自動修復)
+    let official_root = match super::paths::official_game_root() {
+        Ok(official) => resolve_official_game_root(Some(&profile.game_root), &official),
+        Err(_) => PathBuf::from(&profile.game_root),
+    };
+    profile.game_root = official_root.to_string_lossy().to_string();
+
+    // 過去の誤ルートで隔離フォルダ側にだけインストールされていたバージョン定義があれば .minecraft/versions へ補完
+    if !profile.version_id.is_empty() && profile.version_id != "latest-release" {
+        let target_ver_dir = official_root.join("versions").join(&profile.version_id);
+        let fallback_ver_dir = Path::new(&profile.game_dir).join("versions").join(&profile.version_id);
+        if !target_ver_dir.join(format!("{}.json", profile.version_id)).is_file()
+            && fallback_ver_dir.join(format!("{}.json", profile.version_id)).is_file()
+        {
+            let _ = copy_dir_recursive_sync(&fallback_ver_dir, &target_ver_dir);
+        }
+    }
+
     let entry = ProfileEntry {
         profile_key: profile.key.clone(), name: profile.name.clone(), game_dir: profile.game_dir.clone(),
         last_version_id: profile.version_id.clone(), java_dir: profile.java_executable.as_deref().map(|p| profile_java_path(Path::new(p))), java_args: profile.java_args.clone(),
     };
-    let key = upsert_profile(Path::new(&profile.game_root), &entry, &super::pipeline::iso_now())?;
+    let key = upsert_profile(&official_root, &entry, &super::pipeline::iso_now())?;
     profile.key = key.clone();
     profile.official_registered = true;
     save_managed_profile(profile)?;
@@ -143,11 +223,18 @@ pub fn list_managed_profiles(root: &Path) -> Vec<ManagedProfile> {
     if legacy.is_dir() {
         if let Ok(entries) = std::fs::read_dir(&legacy) { for entry in entries.flatten() { if !entry.path().is_symlink() && entry.path().is_dir() { dirs.push(entry.path()); } } }
     }
+    let official_root = super::paths::official_game_root().ok();
     let mut profiles = dirs.into_iter().filter_map(|dir| {
         let data = std::fs::read(managed_profile_path(&dir)).ok()?;
-        serde_json::from_slice::<ManagedProfile>(&data).ok()
+        let mut p = serde_json::from_slice::<ManagedProfile>(&data).ok()?;
+        if let Some(ref official) = official_root {
+            let resolved = resolve_official_game_root(Some(&p.game_root), official);
+            p.game_root = resolved.to_string_lossy().to_string();
+            p.official_registered = is_registered_in_official(&resolved, &p);
+        }
+        Some(p)
     }).collect::<Vec<_>>();
-    if let Ok(game_root) = super::paths::official_game_root() {
+    if let Some(game_root) = official_root {
         if let Ok(raw) = std::fs::read(profiles_path(&game_root)) {
             if let Ok(value) = serde_json::from_slice::<Value>(&raw) {
                 if let Some(entries) = value.get("profiles").and_then(Value::as_object) {
@@ -257,18 +344,20 @@ pub fn upsert_profile(
     // ── 既存 ModLinker プロファイルの同nameを更新 or 追加 ──
     let key = profile_key_for(&entry.name);
 
-    let profile_obj = serde_json::json!({
-        "name": entry.name,
-        "type": "custom",
-        "created": created_iso,
-        "lastUsed": created_iso,
-        "lastVersionId": entry.last_version_id,
-        "gameDir": entry.game_dir,
-        "icon": "Grass",
-        "javaDir": entry.java_dir.clone().unwrap_or_default(),
-        "javaArgs": entry.java_args,
-        "modlinkerManaged": true
-    });
+    let mut profile_map = serde_json::Map::new();
+    profile_map.insert("name".into(), Value::String(entry.name.clone()));
+    profile_map.insert("type".into(), Value::String("custom".into()));
+    profile_map.insert("created".into(), Value::String(created_iso.to_string()));
+    profile_map.insert("lastUsed".into(), Value::String(created_iso.to_string()));
+    profile_map.insert("lastVersionId".into(), Value::String(entry.last_version_id.clone()));
+    profile_map.insert("gameDir".into(), Value::String(entry.game_dir.clone()));
+    profile_map.insert("icon".into(), Value::String("Grass".into()));
+    if let Some(java_dir) = entry.java_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        profile_map.insert("javaDir".into(), Value::String(java_dir.to_string()));
+    }
+    profile_map.insert("javaArgs".into(), Value::String(entry.java_args.clone()));
+    profile_map.insert("modlinkerManaged".into(), Value::Bool(true));
+    let profile_obj = Value::Object(profile_map);
 
     if let Some(existing) = profiles.get_mut(&key).and_then(Value::as_object_mut) {
         if let Some(object) = profile_obj.as_object() {
@@ -473,5 +562,66 @@ mod tests {
         let b = backup_path(p);
         let s = b.to_string_lossy();
         assert!(s.contains(".bak-") && s.len() > p.to_string_lossy().len() + 12);
+    }
+
+    #[test]
+    fn resolve_official_game_root_prefers_real_dot_minecraft_over_profile_dir() {
+        let base = std::env::temp_dir().join(format!("ml-official-root-{}", uuid::Uuid::new_v4()));
+        let official = base.join(".minecraft");
+        let profile_dir = base.join("dekitateserver");
+        std::fs::create_dir_all(&official).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+        std::fs::write(official.join("launcher_profiles.json"), r#"{"profiles":{}}"#).unwrap();
+
+        // 誤って隔離プロファイルフォルダが渡されても公式 .minecraft を使うこと
+        assert_eq!(
+            resolve_official_game_root(Some(profile_dir.to_str().unwrap()), &official),
+            official
+        );
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn is_registered_in_official_verifies_actual_launcher_profiles_entry() {
+        let base = std::env::temp_dir().join(format!("ml-verify-reg-{}", uuid::Uuid::new_v4()));
+        let official = base.join(".minecraft");
+        let profile_dir = base.join("profiles").join("dekitateserver");
+        std::fs::create_dir_all(&official).unwrap();
+        std::fs::create_dir_all(&profile_dir).unwrap();
+
+        let p = ManagedProfile {
+            key: profile_key_for("dekitateserver"),
+            name: "dekitateserver".into(),
+            game_root: official.to_string_lossy().to_string(),
+            game_dir: profile_dir.to_string_lossy().to_string(),
+            version_id: "fabric-loader-0.19.3-1.21.8".into(),
+            loader: None,
+            tuning: None,
+            zgc_enabled: true,
+            source: "manifest".into(),
+            java_executable: None,
+            java_args: "-Xmx8192M".into(),
+            official_registered: true,
+        };
+        // まだ .minecraft/launcher_profiles.json に無ければ false
+        assert!(!is_registered_in_official(&official, &p));
+
+        let entry = ProfileEntry {
+            profile_key: p.key.clone(),
+            name: p.name.clone(),
+            game_dir: p.game_dir.clone(),
+            last_version_id: p.version_id.clone(),
+            java_dir: None,
+            java_args: p.java_args.clone(),
+        };
+        upsert_profile(&official, &entry, "2026-12-20T00:00:00.000Z").unwrap();
+        assert!(is_registered_in_official(&official, &p));
+
+        // javaDir 未指定時に空文字が書き込まれないこと
+        let raw = std::fs::read_to_string(official.join("launcher_profiles.json")).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert!(v["profiles"][&p.key].get("javaDir").is_none());
+
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

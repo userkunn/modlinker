@@ -248,6 +248,183 @@ pub fn resolve_download_dir(preferred: Option<String>) -> ResolvedDownloadDir {
     }
 }
 
+/// 許可された http/https URL か検証する
+pub fn validate_http_url(url: &str) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(url.trim())
+        .map_err(|e| format!("不正なURLです: {}", e))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("http/https 以外のURLは開けません。".into());
+    }
+    Ok(parsed.into())
+}
+
+/// コマンド文字列 ("C:\...\chrome.exe" -- "%1") から先頭の実行ファイルパスを安全に抽出する
+fn extract_exe_from_command(cmd: &str) -> Option<PathBuf> {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path_str = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next()?
+    } else {
+        trimmed.split_whitespace().next()?
+    };
+    let pb = PathBuf::from(path_str);
+    pb.is_file().then_some(pb)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BrowserFamily {
+    Chromium,
+    Firefox,
+    Other,
+}
+
+fn classify_browser_exe(exe: &std::path::Path) -> BrowserFamily {
+    let name = exe
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if matches!(
+        name.as_str(),
+        "chrome.exe" | "msedge.exe" | "brave.exe" | "vivaldi.exe" | "opera.exe"
+            | "launcher.exe" | "arc.exe" | "chromium.exe" | "thorium.exe"
+            | "google-chrome" | "microsoft-edge" | "brave-browser" | "chromium"
+    ) {
+        BrowserFamily::Chromium
+    } else if matches!(
+        name.as_str(),
+        "firefox.exe" | "librewolf.exe" | "waterfox.exe" | "floorp.exe" | "zen.exe"
+            | "firefox" | "librewolf" | "waterfox" | "floorp" | "zen"
+    ) {
+        BrowserFamily::Firefox
+    } else {
+        BrowserFamily::Other
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn reg_query_value(key: &str, value_arg: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let mut cmd = std::process::Command::new("reg");
+    cmd.arg("query").arg(key);
+    if value_arg == "/ve" {
+        cmd.arg("/ve");
+    } else {
+        cmd.arg("/v").arg(value_arg);
+    }
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        if let Some(pos) = line.find("REG_SZ") {
+            let val = line[pos + "REG_SZ".len()..].trim();
+            if !val.is_empty() {
+                return Some(val.to_string());
+            }
+        }
+        if let Some(pos) = line.find("REG_EXPAND_SZ") {
+            let val = line[pos + "REG_EXPAND_SZ".len()..].trim();
+            if !val.is_empty() {
+                return Some(val.to_string());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn detect_default_browser_exe() -> Option<PathBuf> {
+    if let Some(prog_id) = reg_query_value(
+        r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+        "ProgId",
+    ) {
+        let cmd_key = format!(r"HKCR\{}\shell\open\command", prog_id);
+        if let Some(cmd_line) = reg_query_value(&cmd_key, "/ve") {
+            if let Some(exe) = extract_exe_from_command(&cmd_line) {
+                return Some(exe);
+            }
+        }
+    }
+    // フォールバック: 主要ブラウザの既定インストール先を探索
+    let mut candidates = Vec::new();
+    for env_key in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        if let Some(base) = std::env::var_os(env_key) {
+            let b = PathBuf::from(base);
+            candidates.push(b.join(r"Google\Chrome\Application\chrome.exe"));
+            candidates.push(b.join(r"Microsoft\Edge\Application\msedge.exe"));
+            candidates.push(b.join(r"BraveSoftware\Brave-Browser\Application\brave.exe"));
+            candidates.push(b.join(r"Mozilla Firefox\firefox.exe"));
+            candidates.push(b.join(r"Vivaldi\Application\vivaldi.exe"));
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// 既定ブラウザで URL 群を新しいウィンドウとして開く (失敗時は false を返し呼び出し側で既定オープナーへフォールバック)
+pub fn try_open_in_new_window(urls: &[String]) -> bool {
+    if urls.is_empty() {
+        return true;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let Some(exe) = detect_default_browser_exe() else {
+            return false;
+        };
+        let family = classify_browser_exe(&exe);
+        let mut cmd = std::process::Command::new(&exe);
+        match family {
+            BrowserFamily::Chromium => {
+                // Chromium 系は `--new-window url1 url2 ...` で 1つの新ウィンドウ内に全タブをまとめて開く
+                cmd.arg("--new-window");
+                for u in urls {
+                    cmd.arg(u);
+                }
+            }
+            BrowserFamily::Firefox => {
+                cmd.arg("-new-window").arg(&urls[0]);
+                for u in &urls[1..] {
+                    cmd.arg("-new-tab").arg(u);
+                }
+            }
+            BrowserFamily::Other => {
+                return false;
+            }
+        }
+        return cmd.spawn().is_ok();
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        for app_name in ["Google Chrome", "Microsoft Edge", "Brave Browser", "Vivaldi", "Arc"] {
+            if PathBuf::from(format!("/Applications/{}.app", app_name)).exists() {
+                let mut cmd = std::process::Command::new("open");
+                cmd.arg("-na").arg(app_name).arg("--args").arg("--new-window");
+                for u in urls {
+                    cmd.arg(u);
+                }
+                if cmd.spawn().is_ok() {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = urls;
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +464,15 @@ mod tests {
         // sandbox には Downloads 相当が無い場合もあるが、home フォールバックが必ず返る
         assert!(r.source == "browser_preference" || r.source == "os_default" || r.source == "fallback_home");
         assert!(!r.path.is_empty());
+    }
+
+    #[test]
+    fn test_validate_http_url_and_browser_classification() {
+        assert!(validate_http_url("https://www.curseforge.com/minecraft/mc-mods/journeymap").is_ok());
+        assert!(validate_http_url("file:///C:/Windows/System32/calc.exe").is_err());
+        assert!(validate_http_url("javascript:alert(1)").is_err());
+        assert_eq!(classify_browser_exe(std::path::Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe")), BrowserFamily::Chromium);
+        assert_eq!(classify_browser_exe(std::path::Path::new(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")), BrowserFamily::Chromium);
+        assert_eq!(classify_browser_exe(std::path::Path::new(r"C:\Program Files\Mozilla Firefox\firefox.exe")), BrowserFamily::Firefox);
     }
 }

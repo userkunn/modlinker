@@ -235,6 +235,14 @@ fn stage_files(app: &tauri::AppHandle, files: Vec<(PathBuf, Vec<u8>)>) -> Result
 
 fn manual_page(project: u64, file: u64) -> String { format!("https://www.curseforge.com/projects/{}/files/{}", project, file) }
 
+fn curseforge_download_page(slug: Option<&str>, project: u64, file: u64) -> String {
+    if let Some(slug) = slug.map(str::trim).filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) {
+        format!("https://www.curseforge.com/minecraft/mc-mods/{}/download/{}", slug, file)
+    } else {
+        manual_page(project, file)
+    }
+}
+
 async fn resolve_curseforge(mods: &mut Vec<ModEntry>, value: &Value, key: Option<&str>, warnings: &mut Vec<String>) {
     let Some(files) = value.get("files").and_then(Value::as_array) else { return; };
     let mut refs = Vec::new();
@@ -247,6 +255,7 @@ async fn resolve_curseforge(mods: &mut Vec<ModEntry>, value: &Value, key: Option
     }
     if refs.is_empty() { return; }
     let mut metadata = HashMap::new();
+    let mut slugs: HashMap<u64, String> = HashMap::new();
     if let Some(key) = key.filter(|k| !k.trim().is_empty()) {
         if let Ok(client) = reqwest::Client::builder().user_agent("modlinker/2.0.0").timeout(std::time::Duration::from_secs(25)).build() {
             for chunk in refs.chunks(100) {
@@ -258,10 +267,41 @@ async fn resolve_curseforge(mods: &mut Vec<ModEntry>, value: &Value, key: Option
                     Err(e) => { warnings.push(format!("CurseForge API に接続できません: {}。手動DLリンクを表示します。", e)); break; },
                 }
             }
+            // 手動DL対象がある場合は /v1/mods から slug を取得して直接ダウンロードページ (/download/{fileId}) を生成
+            let mut need_slug_ids: Vec<u64> = refs.iter()
+                .filter(|(_, file)| {
+                    metadata.get(file).and_then(|m| m.get("downloadUrl").and_then(Value::as_str))
+                        .filter(|s| crate::manifest::is_official_mod_url(s))
+                        .is_none()
+                })
+                .map(|(project, _)| *project)
+                .collect();
+            need_slug_ids.sort_unstable();
+            need_slug_ids.dedup();
+            for chunk in need_slug_ids.chunks(100) {
+                if let Ok(resp) = client.post("https://api.curseforge.com/v1/mods")
+                    .header("x-api-key", key.trim())
+                    .header("Accept", "application/json")
+                    .json(&json!({"modIds": chunk}))
+                    .send().await
+                {
+                    if resp.status().is_success() {
+                        if let Ok(val) = resp.json::<Value>().await {
+                            if let Some(data) = val.get("data").and_then(Value::as_array) {
+                                for item in data {
+                                    if let (Some(id), Some(slug)) = (item.get("id").and_then(Value::as_u64), item.get("slug").and_then(Value::as_str)) {
+                                        slugs.insert(id, slug.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     } else { warnings.push("CurseForge API キーが未設定です。自動DLの可否を確認できないため、手動DLリンクを表示します。".into()); }
     for (project, file) in refs {
-        let page = manual_page(project, file);
+        let page = curseforge_download_page(slugs.get(&project).map(String::as_str), project, file);
         let meta = metadata.get(&file);
         let name = meta.and_then(|v| v.get("fileName").and_then(Value::as_str)).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| format!("curseforge-{}-{}.jar", project, file));
         let mut entry = mod_entry(&name, "mods", String::new(), "curseforge");

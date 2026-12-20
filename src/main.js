@@ -20,6 +20,7 @@ const readTextFile = window.__TAURI__?.fs?.readTextFile;
 
 // ── DOM要素 ──
 let gamePathInput, browseBtn;
+let scanGamePathInput, browseScanBtn;
 
 // モード切替
 let navModeSync, navModeGenerate, navSettingsBtn;
@@ -68,6 +69,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   setupWindowControls();
   gamePathInput = document.getElementById("game-path-input");
   browseBtn = document.getElementById("browse-btn");
+  scanGamePathInput = document.getElementById("scan-game-path-input");
+  browseScanBtn = document.getElementById("browse-scan-btn");
 
   navModeSync = document.getElementById("nav-mode-sync");
   navModeGenerate = document.getElementById("nav-mode-generate");
@@ -123,11 +126,18 @@ window.addEventListener("DOMContentLoaded", async () => {
   themeIcon = document.getElementById("theme-icon");
   themeText = document.getElementById("theme-text");
 
-    // i18n & Custom Select Init
+    // i18n & Custom Select Init (PC言語に自動同期。ユーザーが手動で別言語を選んだら以後は自動同期しない)
   if (window.i18n) {
+    const fetchOsLocale = async () => {
+      if (!window.__TAURI__) return null;
+      try { return await invoke("get_system_locale"); } catch (_) { return null; }
+    };
+    const initialOsLocale = await fetchOsLocale();
+    const initialLocale = window.i18n.detectLocale(initialOsLocale);
     const container = document.getElementById("locale-custom-select-container");
-    const initialLocale = window.i18n.detectLocale();
-    
+
+    let refreshLocaleDropdownUI = () => {};
+
     if (container) {
       // Build custom select DOM
       container.innerHTML = `
@@ -146,35 +156,52 @@ window.addEventListener("DOMContentLoaded", async () => {
       const optionsContainer = document.getElementById("custom-locale-options");
       const selectedText = document.getElementById("custom-locale-selected-text");
 
-      // Populate options
+      refreshLocaleDropdownUI = (activeCode) => {
+        const manual = window.i18n.isManualLocale();
+        const loc = window.i18n.SUPPORTED_LOCALES.find(l => l.code === activeCode) || window.i18n.SUPPORTED_LOCALES[0];
+        selectedText.textContent = manual
+          ? `${loc.flag} ${loc.name}`
+          : `🌐 自動 (PC: ${loc.flag} ${loc.name})`;
+        optionsContainer.querySelectorAll(".custom-option").forEach(el => {
+          const isSelected = manual ? el.dataset.value === activeCode : el.dataset.value === "auto";
+          el.classList.toggle("selected", isSelected);
+        });
+      };
+
+      // 先頭に「PCの言語に自動同期」オプションを追加
+      const autoDiv = document.createElement("div");
+      autoDiv.className = "custom-option";
+      autoDiv.textContent = "🌐 自動 (PCの言語に合わせる)";
+      autoDiv.dataset.value = "auto";
+      autoDiv.addEventListener("click", async () => {
+        optionsContainer.classList.remove("open");
+        trigger.classList.remove("open");
+        const osLoc = await fetchOsLocale();
+        const sysCode = await window.i18n.setAutoLocale(osLoc);
+        refreshLocaleDropdownUI(sysCode);
+        updateDynamicTexts();
+      });
+      optionsContainer.appendChild(autoDiv);
+
+      // 各言語オプション（手動選択した時点でPC言語との自動同期を停止）
       window.i18n.SUPPORTED_LOCALES.forEach(loc => {
         const optDiv = document.createElement("div");
         optDiv.className = "custom-option";
-        if (loc.code === initialLocale) optDiv.classList.add("selected");
         optDiv.textContent = `${loc.flag} ${loc.name}`;
         optDiv.dataset.value = loc.code;
-        
+
         optDiv.addEventListener("click", async () => {
-          // close dropdown
           optionsContainer.classList.remove("open");
           trigger.classList.remove("open");
-          
-          // update UI
-          document.querySelectorAll(".custom-option").forEach(el => el.classList.remove("selected"));
-          optDiv.classList.add("selected");
-          selectedText.textContent = `${loc.flag} ${loc.name}`;
-          
-          // Apply locale
-          await window.i18n.setLocale(loc.code);
+          await window.i18n.setLocale(loc.code, { manual: true });
+          refreshLocaleDropdownUI(loc.code);
           updateDynamicTexts();
         });
-        
+
         optionsContainer.appendChild(optDiv);
       });
 
-      // Set initial text
-      const initLoc = window.i18n.SUPPORTED_LOCALES.find(l => l.code === initialLocale) || window.i18n.SUPPORTED_LOCALES[0];
-      selectedText.textContent = `${initLoc.flag} ${initLoc.name}`;
+      refreshLocaleDropdownUI(initialLocale);
 
       // Toggle dropdown
       trigger.addEventListener("click", (e) => {
@@ -190,7 +217,29 @@ window.addEventListener("DOMContentLoaded", async () => {
       });
     }
 
-    await window.i18n.setLocale(initialLocale);
+    // 初期適用は manual: false（既に手動固定済みならそのまま維持、未固定なら自動モード維持）
+    await window.i18n.setLocale(initialLocale, { manual: false });
+    refreshLocaleDropdownUI(window.i18n.getCurrentLocale());
+
+    // PCの言語が変更されたときに自動で追従（ユーザーが手動で別言語を選んでいたら何もしない）
+    let localeSyncInFlight = false;
+    const syncWithPcLanguageIfAuto = async () => {
+      if (localeSyncInFlight || window.i18n.isManualLocale()) return;
+      localeSyncInFlight = true;
+      try {
+        const osLoc = await fetchOsLocale();
+        const sysCode = window.i18n.detectSystemLocale(osLoc);
+        if (sysCode && sysCode !== window.i18n.getCurrentLocale()) {
+          await window.i18n.setLocale(sysCode, { manual: false });
+          refreshLocaleDropdownUI(sysCode);
+          updateDynamicTexts();
+        }
+      } finally {
+        localeSyncInFlight = false;
+      }
+    };
+    window.addEventListener("languagechange", syncWithPcLanguageIfAuto);
+    window.addEventListener("focus", syncWithPcLanguageIfAuto);
   }
 
   // 動的テキストの更新用（モード切替時などに再適用する場合）
@@ -232,8 +281,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (navSettingsBtn) navSettingsBtn.addEventListener("click", () => switchMode("settings"));
   if (browseBtn) browseBtn.addEventListener("click", handleBrowse);
   if (gamePathInput) gamePathInput.addEventListener("change", () => localStorage.setItem("game_path", gamePathInput.value.trim()));
-  window.addEventListener("modlinker:action", (e) => { if (e.detail === "open-official") openOfficialLauncher(); if (e.detail === "import-pack") { switchMode("launcher"); handlePackBrowse(); } });
-  document.addEventListener("click", (e) => { const btn = e.target.closest("[data-action]"); if (btn) { if (btn.dataset.action === "open-official") openOfficialLauncher(); if (btn.dataset.action === "import-pack") { switchMode("launcher"); handlePackBrowse(); } } });
+  if (browseScanBtn) browseScanBtn.addEventListener("click", handleBrowseScan);
+  if (scanGamePathInput) scanGamePathInput.addEventListener("change", () => localStorage.setItem("scan_game_path", scanGamePathInput.value.trim()));
+  window.addEventListener("modlinker:action", (e) => { if (e.detail === "open-official") openOfficialLauncher(); if (e.detail === "import-pack") { switchMode("sync"); handlePackBrowse(); } });
+  document.addEventListener("click", (e) => { const btn = e.target.closest("[data-action]"); if (btn) { if (btn.dataset.action === "open-official") openOfficialLauncher(); if (btn.dataset.action === "import-pack") { switchMode("sync"); handlePackBrowse(); } } });
   if (browseManifestBtn) browseManifestBtn.addEventListener("click", handleBrowseManifest);
   if (manifestInput) manifestInput.addEventListener("click", handleBrowseManifest);
   const syncLauncherBtn = document.getElementById("sync-launcher-btn");
@@ -258,6 +309,35 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (r2SaveBtn) r2SaveBtn.addEventListener("click", saveR2Config);
   if (r2ClearBtn) r2ClearBtn.addEventListener("click", clearR2Config);
 
+  // ブラウザの開き方設定（既定: 新しいウィンドウ）
+  const browserOpenModeSelect = document.getElementById("browser-open-mode-select");
+  if (browserOpenModeSelect) {
+    browserOpenModeSelect.value = localStorage.getItem("browser_open_mode") === "default" ? "default" : "new_window";
+    browserOpenModeSelect.addEventListener("change", () => {
+      const mode = browserOpenModeSelect.value === "default" ? "default" : "new_window";
+      localStorage.setItem("browser_open_mode", mode);
+      addLog(
+        mode === "new_window"
+          ? "✔ 外部リンク・手動DLを新しいブラウザウィンドウで開く設定にしました。"
+          : "✔ 外部リンク・手動DLを通常のタブで開く設定にしました。",
+        "info"
+      );
+    });
+  }
+
+  // Tauri実行時: 外部リンク (<a class="url-link" target="_blank">) も設定に従って新ウィンドウで開く
+  if (window.__TAURI__) {
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a.url-link[href]");
+      if (!a) return;
+      const href = a.getAttribute("href");
+      if (href && /^https?:\/\//i.test(href)) {
+        e.preventDefault();
+        openExternalUrls([href]).catch(err => addLog(`ブラウザを開けませんでした: ${err}`, "warning"));
+      }
+    });
+  }
+
   // GSAP 初期アニメーションは一旦無効化
 
   setupProgressListener();
@@ -280,6 +360,16 @@ window.addEventListener("DOMContentLoaded", async () => {
     console.warn("R2設定の読み込みスキップ:", e);
   }
 });
+
+function isNewWindowBrowserMode() {
+  return localStorage.getItem("browser_open_mode") !== "default";
+}
+
+async function openExternalUrls(urls) {
+  const list = (Array.isArray(urls) ? urls : [urls]).filter(u => typeof u === "string" && u.trim().length > 0);
+  if (list.length === 0) return;
+  await invoke("open_browser_urls", { urls: list, newWindow: isNewWindowBrowserMode() });
+}
 
 // ── CF APIキー保存 ──
 function saveCfApiKey() {
@@ -412,18 +502,20 @@ function switchMode(mode) {
     else button.removeAttribute('aria-current');
   });
 
-  const titles = { sync: ['header.sync_title', 'MODダウンロード同期'], generate: ['header.generate_title', 'マニフェスト生成 (リスト抽出)'], launcher: ['header.launcher_title', 'パックと起動構成'], settings: ['nav.settings', '設定'] };
+  const titles = { sync: ['header.sync_title', 'MODダウンロード同期'], generate: ['header.generate_title', 'マニフェスト生成 (リスト抽出)'], launcher: ['header.launcher_title', '起動構成'], settings: ['nav.settings', '設定'] };
   const [key, fallback] = titles[mode];
   headerTitleText.setAttribute('data-i18n', key);
   headerTitleText.textContent = window.i18n?.t(key) || fallback;
 
-  const commonGameDir = document.getElementById('common-game-dir');
   const progressSection = document.getElementById('progress-section');
-  if (commonGameDir) commonGameDir.style.display = 'block';
+  const headerImportPackBtn = document.getElementById('header-import-pack-btn');
+  if (headerImportPackBtn) headerImportPackBtn.style.display = mode === 'sync' ? 'none' : '';
   if (progressSection) progressSection.style.display = 'block';
   if (resultsSection) resultsSection.style.display = 'none';
   if (diffSection) diffSection.style.display = 'none';
   if (manualDlSection) manualDlSection.style.display = 'none';
+  const syncDoneBanner = document.getElementById('sync-done-banner');
+  if (syncDoneBanner && mode !== 'sync') syncDoneBanner.style.display = 'none';
   if (mode === 'launcher') refreshManagedProfiles();
   const main = document.getElementById('main-content');
   if (main) main.scrollTop = 0;
@@ -474,9 +566,24 @@ async function handleBrowse() {
   try {
     const selected = await open({
       directory: true, multiple: false,
-      title: "ゲームディレクトリ (.minecraft 等) を選択",
+      title: "同期先ゲームディレクトリ (.minecraft 等) を選択",
     });
     if (selected) { gamePathInput.value = selected; localStorage.setItem("game_path", selected); }
+  } catch (err) {
+    addLog(`フォルダ選択エラー: ${err}`, "error");
+  }
+}
+
+async function handleBrowseScan() {
+  try {
+    const selected = await open({
+      directory: true, multiple: false,
+      title: "スキャン対象ゲームディレクトリ (.minecraft 等) を選択",
+    });
+    if (selected && scanGamePathInput) {
+      scanGamePathInput.value = selected;
+      localStorage.setItem("scan_game_path", selected);
+    }
   } catch (err) {
     addLog(`フォルダ選択エラー: ${err}`, "error");
   }
@@ -492,13 +599,52 @@ async function handleBrowseManifest() {
     });
     if (selected) {
       const content = await invoke("read_file_content", { path: selected });
+      resetImportedPack();
       loadedManifestContent = content;
+      launcherManifestContent = content;
+      launcherDetected = null;
       manifestInput.value = selected;
+      // ファイル名からデフォルトのプロファイル名を補完（未入力時）
+      const stem = selected.split(/[\\/]/).pop()?.replace(/\.json$/i, "") || "";
+      if (profileNameInput && !profileNameInput.value.trim() && stem && stem !== "modlinker-manifest") {
+        profileNameInput.value = stem;
+      }
       addLog(`マニフェストファイルを読み込みました: ${selected}`, "info");
-      await refreshSyncLoaderHint();
+      revealCreateProfileSection("MANIFEST");
+      await Promise.all([refreshSyncLoaderHint(), detectManifest()]);
     }
   } catch (err) {
     addLog(`ファイル読み込みエラー: ${err}`, "error");
+  }
+}
+
+function revealCreateProfileSection(tag = "MANIFEST") {
+  const sec = document.getElementById("create-profile-section");
+  const badge = document.getElementById("create-profile-source-tag");
+  const toggleBtn = document.getElementById("toggle-manual-profile-btn");
+  if (badge) badge.textContent = tag;
+  if (sec && sec.style.display === "none") {
+    sec.style.display = "flex";
+  }
+  if (toggleBtn && tag !== "LOADER") {
+    toggleBtn.style.display = "none";
+  }
+}
+
+function setSyncTargetProfile(profile) {
+  const bar = document.getElementById("sync-target-bar");
+  const nameEl = document.getElementById("sync-target-name");
+  const pathEl = document.getElementById("sync-target-path");
+  if (profile && profile.game_dir) {
+    if (gamePathInput) gamePathInput.value = profile.game_dir;
+    localStorage.setItem("game_path", profile.game_dir);
+    if (nameEl) nameEl.textContent = profile.name || "起動構成";
+    if (pathEl) pathEl.textContent = profile.game_dir;
+    if (bar) bar.style.display = "flex";
+    if (profileNameInput) profileNameInput.value = profile.name || "";
+  } else {
+    if (gamePathInput) gamePathInput.value = defaultGameRoot || "";
+    if (bar) bar.style.display = "none";
   }
 }
 
@@ -525,11 +671,15 @@ function openLauncherFromSync() {
   launcherManifestContent = loadedManifestContent;
   launcherDetected = null;
   if (launcherDetectBox) launcherDetectBox.style.display = "none";
-  const overrideGroup = document.getElementById("loader-override-group");
-  if (overrideGroup) overrideGroup.style.display = "flex";
-  if (launcherManifestInput) launcherManifestInput.value = manifestInput?.value || "";
-  switchMode("launcher");
+  const status = document.getElementById("pack-status");
+  if (status && manifestInput?.value) {
+    status.classList.remove("error");
+    status.textContent = `マニフェスト連携中 · ${manifestInput.value}`;
+  }
+  if (currentMode !== "sync") switchMode("sync");
+  revealCreateProfileSection("MANIFEST");
   detectManifest();
+  document.getElementById("create-profile-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function updateGenerateLoaderControls() {
@@ -542,10 +692,10 @@ function updateGenerateLoaderControls() {
 
 // ── マニフェスト生成 (スキャン) ──
 async function handleGenerateManifest() {
-  const gamePath = gamePathInput.value.trim();
+  const gamePath = (scanGamePathInput?.value || "").trim();
   if (!gamePath) {
-    addLog("⚠ ゲームディレクトリを入力してください。", "warning");
-    gamePathInput.focus();
+    addLog("⚠ スキャン用ゲームディレクトリを入力してください。", "warning");
+    scanGamePathInput?.focus();
     return;
   }
 
@@ -625,10 +775,9 @@ async function handleGenerateManifest() {
 
 // ── 差分チェック ──
 async function handleCheckDiff() {
-  const gamePath = gamePathInput.value.trim();
+  const gamePath = (gamePathInput?.value || defaultGameRoot || "").trim();
   if (!gamePath) {
-    addLog("⚠ ゲームディレクトリを入力してください。", "warning");
-    gamePathInput.focus();
+    addLog("⚠ 同期先が見つかりません。「起動構成」から同期先を選ぶか、公式ランチャーを一度起動してください。", "warning");
     return;
   }
 
@@ -644,6 +793,8 @@ async function handleCheckDiff() {
   setProcessingState(startDiffBtn, true, "チェック中...");
   diffSection.style.display = "none";
   manualDlSection.style.display = "none";
+  const syncDoneBanner = document.getElementById("sync-done-banner");
+  if (syncDoneBanner) syncDoneBanner.style.display = "none";
   addLog(`差分チェック開始: ${gamePath}`, "info");
 
   try {
@@ -741,23 +892,50 @@ function renderDiffResults(diffResults) {
 
   // gsap アニメーション削除
 
-  // 手動DLリンク一覧
-  if (currentManualTargets.length > 0) {
-    manualDlSection.style.display = "block";
-    manualDlList.innerHTML = currentManualTargets.map(item => `
-      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--glass-border);">
-        <span class="dir-badge">${escapeHtml(item.target_dir)}/</span>
-        <span class="file-name-cell" style="flex: 1;">${escapeHtml(item.file_name)}</span>
-        ${item.page_url ? `<a class="url-link" href="${escapeHtml(item.page_url)}" target="_blank" style="white-space: nowrap;">🔗 ページを開く</a>` : `<span style="color: var(--text-muted); font-size: 12px;">リンクなし</span>`}
-      </div>
-    `).join("");
-    // gsap アニメーション削除
-  } else {
-    manualDlSection.style.display = "none";
-  }
+  // 手動DLリンク一覧（目立つアンバー警告カードで表示）
+  renderManualDlSection(currentManualTargets);
 }
 
 // ── 実際のダウンロード ──
+
+function renderManualDlSection(targets, targetGameDir = null) {
+  if (!manualDlSection || !manualDlList) return;
+  if (!targets || targets.length === 0) {
+    manualDlSection.style.display = "none";
+    return;
+  }
+  manualDlSection.style.display = "block";
+  const heading = document.getElementById("manual-dl-heading");
+  if (heading) heading.textContent = `手動ダウンロードが必要なMODがあります（${targets.length} 件）`;
+  const openBtn = document.getElementById("open-manual-watch-btn");
+  if (openBtn) {
+    openBtn.textContent = `手動DLを開始して自動回収 (${targets.length} 件) →`;
+    openBtn.onclick = () => {
+      currentManualTargets = targets;
+      openWatchModal(targetGameDir);
+    };
+  }
+  manualDlList.innerHTML = targets.map(item => {
+    const hasAltSearch = item.search_url && item.search_url !== item.page_url;
+    return `
+    <div class="manual-dl-row">
+      <span class="dir-badge">${escapeHtml(item.target_dir)}/</span>
+      <span class="file-name-cell manual-dl-name">${escapeHtml(item.file_name)}</span>
+      ${item.page_url
+        ? `<button type="button" class="btn-ghost btn-xs manual-open-single" data-manual-url="${escapeHtml(item.page_url)}">DLページを開く ↗</button>`
+        : `<span class="hint-text" style="margin: 0;">リンクなし</span>`}
+      ${hasAltSearch
+        ? `<button type="button" class="btn-ghost btn-xs manual-open-single" data-manual-url="${escapeHtml(item.search_url)}" title="ページが見つからない場合は検索から探せます">検索 ↗</button>`
+        : ""}
+    </div>
+  `;
+  }).join("");
+  manualDlList.querySelectorAll(".manual-open-single").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.manualUrl) openExternalUrls([btn.dataset.manualUrl]).catch(e => addLog(String(e), "warning"));
+    });
+  });
+}
 async function handleExecuteDownload() {
   const gamePath = gamePathInput.value.trim();
   if (currentDiffTargets.length === 0 && currentManualTargets.length === 0) return;
@@ -790,6 +968,31 @@ async function handleExecuteDownload() {
   }
 
   setProcessingState(executeDownloadBtn, false, "完了");
+  if (!hasError) {
+    showSyncDoneAndFocusProfiles();
+  }
+}
+
+function showSyncDoneAndFocusProfiles() {
+  const banner = document.getElementById("sync-done-banner");
+  if (banner) {
+    banner.style.display = "flex";
+    requestAnimationFrame(() => banner.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
+  refreshManagedProfiles();
+}
+
+function focusManagedProfiles() {
+  if (currentMode !== "launcher") switchMode("launcher");
+  refreshManagedProfiles();
+  const sec = document.getElementById("managed-profiles-section");
+  if (!sec) return;
+  requestAnimationFrame(() => {
+    sec.classList.remove("is-highlighted");
+    void sec.offsetWidth;
+    sec.classList.add("is-highlighted");
+    setTimeout(() => sec.classList.remove("is-highlighted"), 1200);
+  });
 }
 
 // ── ソースバッジ生成 ──
@@ -984,8 +1187,12 @@ function renderResults(manifest) {
 }
 
 async function handleR2UploadUnknowns() {
-  const gamePath = gamePathInput.value.trim();
-  if (!gamePath) return;
+  const gamePath = (scanGamePathInput?.value || "").trim();
+  if (!gamePath) {
+    addLog("⚠ スキャン用ゲームディレクトリを入力してください。", "warning");
+    scanGamePathInput?.focus();
+    return;
+  }
 
   const r2Config = await invoke("load_r2_config");
   if (!r2Config) {
@@ -1148,11 +1355,51 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("launcher-prism-folder-btn")?.addEventListener("click", handlePrismFolder);
   document.getElementById("launcher-open-official-btn")?.addEventListener("click", openOfficialLauncher);
   document.getElementById("refresh-profiles-btn")?.addEventListener("click", refreshManagedProfiles);
+  document.getElementById("profiles-go-pack-btn")?.addEventListener("click", () => {
+    switchMode("sync");
+    revealCreateProfileSection("LOADER");
+    requestAnimationFrame(() => document.getElementById("create-profile-section")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  });
+  document.getElementById("toggle-manual-profile-btn")?.addEventListener("click", () => {
+    const sec = document.getElementById("create-profile-section");
+    if (!sec) return;
+    if (sec.style.display === "none") {
+      revealCreateProfileSection("LOADER");
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      sec.style.display = "none";
+    }
+  });
+  document.getElementById("sync-target-clear-btn")?.addEventListener("click", () => {
+    setSyncTargetProfile(null);
+    addLog("同期先をリセットしました（新規起動構成として作成されます）。", "info");
+  });
+  document.getElementById("sync-go-profiles-btn")?.addEventListener("click", focusManagedProfiles);
   document.getElementById("profiles-root-browse-btn")?.addEventListener("click", browseProfilesRoot);
   document.getElementById("profiles-root-reset-btn")?.addEventListener("click", resetProfilesRoot);
   document.getElementById("profiles-root-input")?.addEventListener("change", (e) => { localStorage.setItem("profiles_root", e.target.value.trim()); refreshManagedProfiles(); });
-  document.getElementById("managed-profiles-list")?.addEventListener("click", (e) => { const btn = e.target.closest("[data-profile-action]"); if (!btn) return; const dir = btn.dataset.dir; if (btn.dataset.profileAction === "launch") launchManagedProfile(dir); if (btn.dataset.profileAction === "folder") openProfileFolder(dir); if (btn.dataset.profileAction === "register") registerManagedProfile(dir); });
-  if (zgcToggleCheckbox) zgcToggleCheckbox.addEventListener("change", refreshJvmPreview);
+  document.getElementById("managed-profiles-list")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-profile-action]");
+    if (!btn) return;
+    const dir = btn.dataset.dir;
+    if (btn.dataset.profileAction === "launch") launchManagedProfile(dir);
+    if (btn.dataset.profileAction === "folder") openProfileFolder(dir);
+    if (btn.dataset.profileAction === "register") registerManagedProfile(dir);
+    if (btn.dataset.profileAction === "sync-here") {
+      const target = managedProfiles.find(p => p.game_dir === dir);
+      if (target) {
+        setSyncTargetProfile(target);
+        switchMode("sync");
+        addLog(`同期先を起動構成「${target.name}」(${target.game_dir}) に設定しました。`, "info");
+      }
+    }
+    if (btn.dataset.profileAction === "go-pack") {
+      switchMode("sync");
+      revealCreateProfileSection("LOADER");
+      requestAnimationFrame(() => document.getElementById("create-profile-section")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  });
+  if (zgcToggleCheckbox) zgcToggleCheckbox.addEventListener("change", () => { updateJvmSummaryBadge(); refreshJvmPreview(); });
   const manualKind = document.getElementById("loader-kind-select");
   const manualMc = document.getElementById("loader-mc-version-input");
   if (manualKind) manualKind.addEventListener("change", () => { updateManualLoaderControls(); refreshManualJava(); });
@@ -1179,12 +1426,15 @@ window.addEventListener("DOMContentLoaded", async () => {
       document.querySelectorAll(".memory-chip").forEach(c => c.classList.remove("active"));
       chip.classList.add("active");
       selectedMemoryMb = parseInt(chip.dataset.mb, 10);
+      updateJvmSummaryBadge();
       refreshJvmPreview();
     });
   });
   // 既定は 8GB をアクティブに
   const defChip = document.querySelector('.memory-chip[data-mb="8192"]');
   if (defChip) defChip.classList.add("active");
+  updateJvmSummaryBadge();
+  refreshJvmPreview();
 
   // 進捗リスナー (ランチャー連携)
   if (listen) {
@@ -1222,6 +1472,7 @@ function T(key, fallback) { const value = window.i18n?.t(key); return value && v
 
 async function initializeWorkspacePaths() {
   if (gamePathInput && !gamePathInput.value) gamePathInput.value = localStorage.getItem("game_path") || "";
+  if (scanGamePathInput && !scanGamePathInput.value) scanGamePathInput.value = localStorage.getItem("scan_game_path") || "";
   const savedProfilesRoot = document.getElementById("profiles-root-input");
   if (savedProfilesRoot && !savedProfilesRoot.value) savedProfilesRoot.value = localStorage.getItem("profiles_root") || "";
   try {
@@ -1229,6 +1480,7 @@ async function initializeWorkspacePaths() {
     defaultGameRoot = paths.game_root || "";
     defaultProfilesRoot = paths.profiles_root || "";
     if (gamePathInput && !gamePathInput.value) gamePathInput.value = localStorage.getItem("game_path") || defaultGameRoot;
+    if (scanGamePathInput && !scanGamePathInput.value) scanGamePathInput.value = localStorage.getItem("scan_game_path") || defaultGameRoot;
     const root = document.getElementById("profiles-root-input");
     if (root && !root.value) root.value = localStorage.getItem("profiles_root") || defaultProfilesRoot;
     refreshManagedProfiles();
@@ -1253,11 +1505,53 @@ async function refreshManagedProfiles() {
   try { managedProfiles = await invoke("list_managed_profiles", { profilesRoot: profilesRootValue() }); renderManagedProfiles(); } catch (e) { if (currentMode === "launcher") addLog(String(e), "warning"); }
 }
 
+function formatMemoryGb(mb) {
+  const gb = Math.round((mb || 8192) / 1024);
+  return `${gb}GB`;
+}
+
+function updateJvmSummaryBadge() {
+  const el = document.getElementById("launcher-jvm-summary-text");
+  if (!el) return;
+  const mb = selectedMemoryMb ?? launcherDetected?.tuning?.memory_mb ?? 8192;
+  const zgc = zgcToggleCheckbox?.checked ?? true;
+  el.textContent = `${formatMemoryGb(mb)} · ${zgc ? "ZGC最適化 ON" : "G1GC"}`;
+}
+
 function renderManagedProfiles() {
   const list = document.getElementById("managed-profiles-list");
   if (!list) return;
-  if (!managedProfiles.length) { list.innerHTML = `<p class="profiles-empty">${escapeHtml(T("profiles.empty", "まだ起動構成がありません。パックを読み込むか、上で作成してください。"))}</p>`; return; }
-  list.innerHTML = managedProfiles.map(p => `<div class="profile-item"><div class="profile-item-info"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(loaderLabel(p.loader) || p.version_id)} · ${escapeHtml(p.game_dir)}</small></div><button class="btn-ghost profile-play" data-profile-action="launch" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost" data-profile-action="folder" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${!p.official_registered ? `<button class="btn-ghost" data-profile-action="register" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}</div>`).join("");
+  if (!managedProfiles.length) {
+    list.innerHTML = `<div class="profiles-empty-box"><p class="profiles-empty">${escapeHtml(T("profiles.empty", "まだ起動構成がありません。「ダウンロード」タブから作成するとここに表示されます。"))}</p><button class="btn-ghost btn-sm" data-profile-action="go-pack">ダウンロードで作成 →</button></div>`;
+    return;
+  }
+  list.innerHTML = managedProfiles.map(p => {
+    const memMb = p.tuning?.memory_mb;
+    const memTag = memMb ? `${formatMemoryGb(memMb)}${p.zgc_enabled ? " · ZGC" : " · G1GC"}` : (p.zgc_enabled ? "ZGC" : "既定JVM");
+    return `<div class="profile-item"><div class="profile-item-info"><div class="profile-title-line"><strong>${escapeHtml(p.name)}</strong><span class="profile-mem-badge">${escapeHtml(memTag)}</span></div><small class="profile-dir-line">同期ディレクトリ: ${escapeHtml(p.game_dir)}</small><small>${escapeHtml(loaderLabel(p.loader) || p.version_id)}</small></div><div class="profile-item-actions"><button class="btn-primary btn-sm profile-play" data-profile-action="launch" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost btn-sm" data-profile-action="sync-here" data-dir="${escapeHtml(p.game_dir)}">MODを同期</button><button class="btn-ghost btn-sm" data-profile-action="folder" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${!p.official_registered ? `<button class="btn-ghost btn-sm" data-profile-action="register" data-dir="${escapeHtml(p.game_dir)}">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}</div></div>`;
+  }).join("");
+}
+
+async function applyJvmToManagedProfile(gameDir) {
+  const memoryMb = selectedMemoryMb ?? 8192;
+  const zgcEnabled = zgcToggleCheckbox?.checked ?? true;
+  try {
+    const res = await invoke("update_profile_jvm_cmd", {
+      gameDir,
+      profilesRoot: profilesRootValue(),
+      memoryMb,
+      zgcEnabled,
+    });
+    addLog(
+      res.pending
+        ? `✔ 「${res.name}」のメモリを ${formatMemoryGb(res.memory_mb)} (${res.gc_applied}) に更新しました。公式ランチャー終了後に「公式ランチャーに登録」を押してください。`
+        : `✔ 「${res.name}」に ${formatMemoryGb(res.memory_mb)} (${res.gc_applied}) を適用しました。`,
+      res.pending ? "warning" : "success"
+    );
+    refreshManagedProfiles();
+  } catch (e) {
+    addLog(`✘ メモリ設定の適用に失敗: ${e}`, "error");
+  }
 }
 
 async function registerManagedProfile(gameDir) {
@@ -1272,7 +1566,11 @@ async function launchManagedProfile(gameDir) {
 
 async function openProfileFolder(gameDir) { try { await invoke("open_profile_folder_cmd", { gameDir, profilesRoot: profilesRootValue() }); } catch (e) { addLog(String(e), "warning"); } }
 
-function resetImportedPack() { packImportSequence++; importedPack = null; packStagingId = null; packSource = null; const status = document.getElementById("pack-status"); if (status) { status.textContent = ""; status.classList.remove("error"); } const manual = document.getElementById("pack-manual"); if (manual) manual.innerHTML = ""; }
+function resetImportedPack() {
+  packImportSequence++; importedPack = null; packStagingId = null; packSource = null;
+  const status = document.getElementById("pack-status"); if (status) { status.textContent = ""; status.classList.remove("error"); }
+  const manual = document.getElementById("pack-manual"); if (manual) manual.innerHTML = "";
+}
 
 async function handlePackBrowse() {
   try { const selected = await open({ directory: false, multiple: false, filters: [{ name: "Prism / CurseForge / Modrinth / ModLinker", extensions: ["zip", "mrpack", "json"] }], title: T("pack.choose", "パックを選択") }); if (selected) await importPack(selected); } catch (e) { addLog(String(e), "warning"); }
@@ -1302,15 +1600,17 @@ async function importPack(path) {
     if (status) status.textContent = `${pack.name} · ${pack.format} · ${pack.manifest.mods.length} MOD`;
     renderPackManual(pack.manual || []);
     for (const warning of pack.warnings || []) addLog(warning, "warning");
+    revealCreateProfileSection("PACK");
     await detectManifest();
+    document.getElementById("create-profile-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) { if (sequence !== packImportSequence) return; if (status) { status.classList.add("error"); status.textContent = String(e); } addLog(String(e), "error"); }
 }
 
 function renderPackManual(manual) {
   const list = document.getElementById("pack-manual");
   if (!list) return;
-  list.innerHTML = manual.map(m => `<div><button class="btn-ghost" data-pack-url="${escapeHtml(m.page_url || "")}" ${m.page_url ? "" : "disabled"}>${escapeHtml(m.file_name)} · ${escapeHtml(T("pack.manual", "手動DL"))}</button></div>`).join("");
-  list.querySelectorAll("[data-pack-url]").forEach(btn => btn.addEventListener("click", () => { if (btn.dataset.packUrl) invoke("open_browser", { url: btn.dataset.packUrl }).catch(e => addLog(String(e), "warning")); }));
+  list.innerHTML = manual.map(m => `<button class="btn-ghost btn-sm" data-pack-url="${escapeHtml(m.page_url || "")}" ${m.page_url ? "" : "disabled"}>${escapeHtml(m.file_name)} · ${escapeHtml(T("pack.manual", "手動DL"))} ↗</button>`).join("");
+  list.querySelectorAll("[data-pack-url]").forEach(btn => btn.addEventListener("click", () => { if (btn.dataset.packUrl) openExternalUrls([btn.dataset.packUrl]).catch(e => addLog(String(e), "warning")); }));
 }
 
 // マニフェスト選択 (ランチャーパネル)
@@ -1327,7 +1627,7 @@ async function handleLauncherBrowseManifest() {
       launcherManifestContent = content;
       launcherDetected = null;
       launcherDetectBox.style.display = "none";
-      launcherManifestInput.value = selected;
+      if (launcherManifestInput) launcherManifestInput.value = selected;
       addLog(`マニフェストを読み込みました: ${selected}`, "info");
       await detectManifest();
     }
@@ -1354,6 +1654,9 @@ async function detectManifest() {
     detectJavaValue.style.color = "";
 
     detectModsValue.textContent = `${info.mod_count}`;
+    if (profileNameInput && !profileNameInput.value.trim() && loader) {
+      profileNameInput.value = loaderLabel(loader);
+    }
     const overrideGroup = document.getElementById("loader-override-group");
     if (overrideGroup) overrideGroup.style.display = loader ? "none" : "flex";
     updateMemorySelection();
@@ -1414,11 +1717,12 @@ async function refreshManualJava() {
 function updateMemorySelection() {
   const memory = selectedMemoryMb ?? launcherDetected?.tuning?.memory_mb ?? 8192;
   document.querySelectorAll(".memory-chip").forEach(chip => chip.classList.toggle("active", Number(chip.dataset.mb) === memory));
+  updateJvmSummaryBadge();
 }
 
 // JVM プランプレビュー更新
 function currentTuning() {
-  const recJava = Math.max(launcherDetected?.recommended_java ?? 8, launcherDetected?.tuning?.recommended_java ?? 8, launcherDetected?.loader ? 8 : (manualRecommendedJava ?? 8));
+  const recJava = Math.max(launcherDetected?.recommended_java ?? 21, launcherDetected?.tuning?.recommended_java ?? 21, launcherDetected?.loader ? 21 : (manualRecommendedJava ?? 21));
   return {
     recommended_java: recJava,
     gc: launcherDetected?.tuning?.gc || "auto",
@@ -1429,7 +1733,7 @@ function currentTuning() {
 
 async function refreshJvmPreview() {
   if (!jvmPlanPreview) return;
-  if (!launcherManifestContent.trim() && !manualRecommendedJava) { jvmPlanPreview.style.display = "none"; return; }
+  if (!window.__TAURI__) { jvmPlanPreview.style.display = "none"; return; }
   try {
     const plan = await invoke("plan_jvm_args", {
       tuningJson: currentTuning(),
@@ -1438,23 +1742,23 @@ async function refreshJvmPreview() {
     });
     jvmPlanArgs.textContent = plan.args.join(" ");
     jvmPlanPreview.style.display = "block";
-    if (plan.notes && plan.notes.length > 0) {
-      plan.notes.forEach(n => addLog(`ℹ JVM: ${n}`, "info"));
-    }
   } catch (e) {
     jvmPlanPreview.style.display = "none";
   }
 }
 
-// ワンクリック同期実行
+// 起動構成を作成 / ワンクリック同期実行 (ダウンロード画面: マニフェスト・パック・ローダー単体すべて対応)
 async function handleLauncherSync() {
-  const gamePath = gamePathInput.value.trim();
+  // 公式ランチャーの .minecraft ルートを常に使用 (隔離プロファイルフォルダと混同しない)
+  const gamePath = (defaultGameRoot || "").trim();
   const kindSel = document.getElementById("loader-kind-select");
   const mcInput = document.getElementById("loader-mc-version-input");
   const versionInput = document.getElementById("loader-version-input");
   const manualLoader = manualLoaderOverride(kindSel?.value, mcInput?.value, versionInput?.value);
-  if (!launcherManifestContent.trim() && !manualLoader) {
-    addLog("⚠ マニフェストを選択するか、ローダーとMinecraftバージョンを指定してください。", "warning");
+  const activeManifest = launcherManifestContent.trim() || loadedManifestContent.trim();
+
+  if (!activeManifest && !manualLoader) {
+    addLog("⚠ ローダーとMCバージョンを指定するか、マニフェスト/パックを読み込んでください。", "warning");
     return;
   }
   if (manualLoader && !manualLoader.mc_version && !launcherDetected?.loader) {
@@ -1462,20 +1766,19 @@ async function handleLauncherSync() {
     mcInput?.focus();
     return;
   }
-  const profileName = profileNameInput.value.trim() || "ModLinker Profile";
+  const profileName = profileNameInput.value.trim() || (manualLoader ? loaderLabel(manualLoader) : "ModLinker Profile");
 
   if (isProcessing) return;
   setProcessingState(startLauncherSyncBtn, true, "同期中...");
   launcherSummarySection.style.display = "none";
-  addLog(`⚡ ワンクリック同期開始: プロファイル「${profileName}」`, "info");
+  addLog(`⚡ 起動構成を作成・同期開始: 「${profileName}」`, "info");
 
-  // マニフェストにローダーがあればそれを優先。無い場合は手動指定 (マニフェストなしでも可)。
   const loaderOverride = launcherDetected?.loader ? null : manualLoader;
 
   try {
     const summary = await invoke("run_launcher_sync", {
       gamePath: gamePath,
-      manifestJson: launcherManifestContent.trim() || JSON.stringify({ format_version: 2, mods: [] }),
+      manifestJson: activeManifest || JSON.stringify({ format_version: 2, mods: [] }),
       options: {
         profileName: profileName,
         zgcEnabled: zgcToggleCheckbox?.checked ?? false,
@@ -1484,31 +1787,43 @@ async function handleLauncherSync() {
         memoryMb: selectedMemoryMb ?? (launcherDetected?.tuning ? null : 8192),
         profilesRoot: document.getElementById("profiles-root-input")?.value.trim() || null,
         packStagingId,
-        source: packSource,
+        source: packSource || (activeManifest ? "manifest" : "standalone"),
+        locale: window.i18n?.getCurrentLocale?.() || null,
       }
     });
     renderLauncherSummary(summary);
     refreshManagedProfiles();
+    const pendingManuals = Array.isArray(summary.manual_targets)
+      ? summary.manual_targets
+      : (launcherDetected?.manual_targets || []);
+    if (pendingManuals.length > 0) {
+      currentManualTargets = pendingManuals;
+      renderManualDlSection(pendingManuals, summary.profile_game_dir);
+      requestAnimationFrame(() => launcherSummarySection?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    } else {
+      currentManualTargets = [];
+      renderManualDlSection([], summary.profile_game_dir);
+      showSyncDoneAndFocusProfiles();
+    }
     if (summary.official_profile_pending) addLog(summary.official_profile_error || "公式ランチャー登録は保留中です。", "warning");
     if (summary.failed?.length) {
       addLog(`⚠ プロファイル「${profileName}」を作成しましたが、${summary.failed.length} 個のMODが失敗しました。`, "warning");
     } else {
-      addLog(summary.official_profile_pending ? `✅ MOD同期完了。公式ランチャー登録は後で行えます。` : `✅ 完了! 公式ランチャーで「${profileName}」を選んで起動できます。`, "success");
+      addLog(summary.official_profile_pending ? `✅ MOD同期完了。公式ランチャー登録は後で行えます。` : `✅ 完了! 「起動構成」タブまたは公式ランチャーで「${profileName}」を起動できます。`, "success");
     }
   } catch (err) {
     addLog(`✘ 同期エラー: ${err}`, "error");
     updateProgress(0, "エラーが発生しました");
     updateStatusDot("error");
-    // ZGC起因の可能性がある場合はフォールバックプランを提示
     try {
       const fallback = await invoke("plan_jvm_fallback", { tuningJson: currentTuning(), javaMajor: null });
       addLog(`🛟 フォールバックプラン (G1GC): ${fallback.args.join(" ")}`, "warning");
     } catch (e) { /* noop */ }
   } finally {
-    setProcessingState(startLauncherSyncBtn, false, "⚡ ワンクリック同期を開始");
+    setProcessingState(startLauncherSyncBtn, false, "起動構成を作成 / 同期開始");
     if (startLauncherSyncBtn) {
       const span = startLauncherSyncBtn.querySelector("span");
-      if (span) span.textContent = window.i18n?.t("launcher.start") || "⚡ ワンクリック同期を開始";
+      if (span) span.textContent = window.i18n?.t("launcher.start") || "起動構成を作成 / 同期開始";
     }
   }
 }
@@ -1524,22 +1839,34 @@ function renderLauncherSummary(s) {
     [T("summary.java", "Java"), s.java_executable || "システム既定"],
     [T("summary.jvm_args", "JVM引数 (型安全生成)"), s.jvm_plan.args.join(" ")],
     [T("summary.gc_memory", "GC / メモリ"), `${s.jvm_plan.gc_applied} / ${s.jvm_plan.memory_mb}MB`],
-    [T("summary.downloaded", "DL済み MOD"), `${s.downloaded}`],
+    [T("summary.downloaded", "DL済み MOD"), s.rescued_modrinth > 0 ? `${s.downloaded} (うち Modrinth 自動救済 ${s.rescued_modrinth} 件)` : `${s.downloaded}`],
     [T("summary.up_to_date", "最新 (DL不要)"), `${s.up_to_date ?? 0}`],
     [T("summary.skipped", "スキップ"), `${s.skipped}`],
     [T("summary.failed", "失敗"), s.failed.length > 0 ? s.failed.join(", ") : "—"],
     [T("summary.backup", "profiles バックアップ"), s.backup_path || "—"],
-    [T("summary.official", "公式ランチャー登録"), s.official_profile_pending ? (s.official_profile_error || T("profiles.pending", "保留中")) : T("summary.yes", "はい")],
+    [T("summary.official", "公式ランチャー登録"), s.official_profile_pending
+      ? (s.official_profile_error || T("profiles.pending", "保留中"))
+      : `${T("summary.yes", "はい")}${s.official_profiles_path ? ` (${s.official_profiles_path})` : ""}`],
   ];
-  launcherSummaryBody.innerHTML = rows.map(([k, v, ok]) =>
+  const pendingBannerHtml = s.official_profile_pending
+    ? `<div class="manual-alert-card manual-alert-inline"><div class="manual-alert-head"><div class="manual-alert-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div><div class="manual-alert-copy"><strong>公式ランチャーへの起動構成登録が保留されています</strong><p class="hint-text" style="margin: 0;">${escapeHtml(s.official_profile_error || "公式ランチャーを閉じてから「公式ランチャーに登録」を押してください。")}</p></div><button type="button" class="btn-amber" id="summary-register-banner-btn">公式ランチャーに登録</button></div></div>`
+    : "";
+  const manualList = Array.isArray(s.manual_targets) ? s.manual_targets : (launcherDetected?.manual_targets || []);
+  const manualBannerHtml = manualList.length > 0
+    ? `<div class="manual-alert-card manual-alert-inline"><div class="manual-alert-head"><div class="manual-alert-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div><div class="manual-alert-copy"><strong>手動ダウンロードが必要なMODが ${manualList.length} 件あります</strong><p class="hint-text" style="margin: 0;">自動DLは完了しました。残り ${manualList.length} 件を手動DLすると自動的にこの起動構成へ配置されます。</p></div><button type="button" class="btn-amber" id="summary-manual-banner-btn">手動DLを開始 (${manualList.length} 件) →</button></div></div>`
+    : "";
+  launcherSummaryBody.innerHTML = pendingBannerHtml + manualBannerHtml + rows.map(([k, v, ok]) =>
     `<div class="summary-row"><span class="summary-key">${escapeHtml(String(k))}</span><span class="summary-val ${ok ? "summary-ok" : ""}">${escapeHtml(String(v ?? ""))}</span></div>`
   ).join("");
   if (s.jvm_plan.notes?.length) launcherSummaryBody.innerHTML += `<div class="summary-row"><span class="summary-key">${escapeHtml(T("summary.notes", "メモ"))}</span><span class="summary-val">${escapeHtml(s.jvm_plan.notes.join(" / "))}</span></div>`;
-  launcherSummaryBody.innerHTML += `<div class="summary-actions"><button class="btn-primary" id="summary-launch-btn">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost" id="summary-folder-btn">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${s.official_profile_pending ? `<button class="btn-ghost" id="summary-register-btn">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}${launcherDetected?.manual_targets?.length ? `<button class="btn-ghost" id="summary-manual-btn">${escapeHtml(T("pack.manual", "手動DL一覧"))}</button>` : ""}</div>`;
+  launcherSummaryBody.innerHTML += `<div class="summary-actions"><button class="btn-primary btn-sm" id="summary-launch-btn">${escapeHtml(T("profiles.launch", "公式ランチャーで開く"))}</button><button class="btn-ghost btn-sm" id="summary-folder-btn">${escapeHtml(T("profiles.folder", "フォルダを開く"))}</button>${s.official_profile_pending ? `<button class="btn-ghost btn-sm" id="summary-register-btn">${escapeHtml(T("profiles.register", "公式ランチャーに登録"))}</button>` : ""}${manualList.length ? `<button class="btn-ghost btn-sm" id="summary-manual-btn">${escapeHtml(T("pack.manual", "手動DL一覧"))} (${manualList.length})</button>` : ""}</div>`;
   document.getElementById("summary-launch-btn")?.addEventListener("click", () => launchManagedProfile(s.profile_game_dir));
   document.getElementById("summary-folder-btn")?.addEventListener("click", () => openProfileFolder(s.profile_game_dir));
   document.getElementById("summary-register-btn")?.addEventListener("click", () => registerManagedProfile(s.profile_game_dir));
-  document.getElementById("summary-manual-btn")?.addEventListener("click", () => { currentManualTargets = launcherDetected.manual_targets; openWatchModal(s.profile_game_dir); });
+  document.getElementById("summary-register-banner-btn")?.addEventListener("click", () => registerManagedProfile(s.profile_game_dir));
+  const triggerManual = () => { currentManualTargets = manualList; openWatchModal(s.profile_game_dir); };
+  document.getElementById("summary-manual-btn")?.addEventListener("click", triggerManual);
+  document.getElementById("summary-manual-banner-btn")?.addEventListener("click", triggerManual);
 }
 
 
@@ -1551,17 +1878,28 @@ async function openWatchModal(gameDir = null) {
   const gamePath = gameDir || gamePathInput.value.trim();
   if (!gamePath || currentManualTargets.length === 0) return;
 
-  // 手動DL対象のターゲットを構築 (ハッシュ一致のみで判定)
+  // 手動DL対象のターゲットを構築 (ハッシュ優先 + 同一MOD/MCバージョン一致のフォールバック情報も付与)
+  const fallbackMc = launcherDetected?.loader?.mc_version || null;
+  const fallbackLoader = launcherDetected?.loader?.kind || null;
   watchSession.targets = currentManualTargets
-    .filter(m => m.sha512 || m.sha1)
-    .map(m => ({ file_name: m.file_name, target_dir: m.target_dir, sha512: m.sha512 || "", sha1: m.sha1 || null, page_url: m.page_url }));
+    .filter(m => m.sha512 || m.sha1 || m.file_name)
+    .map(m => ({
+      file_name: m.file_name,
+      target_dir: m.target_dir,
+      sha512: m.sha512 || "",
+      sha1: m.sha1 || null,
+      page_url: m.page_url,
+      search_url: m.search_url || null,
+      project_name: m.project_name || null,
+      mc_version: m.mc_version || fallbackMc,
+      loader_kind: m.loader_kind || fallbackLoader,
+    }));
 
   if (watchSession.targets.length === 0) {
     // ハッシュなしの古いマニフェスト → 従来動作 (ブラウザを開くだけ)
-    addLog("⚠ ハッシュが不明なため自動回収は使えません。ブラウザで手動DLし、起動構成の mods フォルダへ配置してください。", "warning");
-    for (const item of currentManualTargets) {
-      if (item.page_url) await invoke("open_browser", { url: item.page_url }).catch(() => {});
-    }
+    addLog("⚠ 自動回収対象が特定できませんでした。ブラウザで手動DLし、起動構成の mods フォルダへ配置してください。", "warning");
+    const fallbackUrls = currentManualTargets.map(item => item.page_url).filter(Boolean);
+    if (fallbackUrls.length > 0) await openExternalUrls(fallbackUrls).catch(() => {});
     return;
   }
 
@@ -1595,18 +1933,30 @@ async function openWatchModal(gameDir = null) {
     return;
   }
 
-  // Google絞り込み検索URLを外部ブラウザで開く
-  addLog(`ブラウザで検索ページを開きます (${watchSession.targets.length} 個)`, "info");
-  for (const t of watchSession.targets) {
-    if (t.page_url) {
-      await invoke("open_browser", { url: t.page_url }).catch(() => addLog(`ブラウザを開けませんでした: ${t.file_name}`, "error"));
-    }
+  // 絞り込み済みDLページを外部ブラウザで開く (既定: 1つの新しいウィンドウに全対象をまとめて開く)
+  const urlsToOpen = watchSession.targets.map(t => t.page_url).filter(Boolean);
+  if (urlsToOpen.length > 0) {
+    addLog(
+      isNewWindowBrowserMode()
+        ? `新しいブラウザウィンドウでDLページを開きます (${urlsToOpen.length} 個)`
+        : `ブラウザでDLページを開きます (${urlsToOpen.length} 個)`,
+      "info"
+    );
+    await openExternalUrls(urlsToOpen).catch(e => addLog(`ブラウザを開けませんでした: ${e}`, "error"));
+  }
+
+  // CurseForge検索ページが含まれる時だけ「Filesタブから選んでね」ガイドを表示
+  const cfTip = document.getElementById("watch-cf-tip");
+  if (cfTip) {
+    const hasCfSearch = watchSession.targets.some(t => t.page_url && t.page_url.includes("curseforge.com/minecraft/search"));
+    cfTip.style.display = hasCfSearch ? "block" : "none";
   }
 
   // モーダルを描画（トリガー起点 scale(0.95)->1 + opacity の割り込み可能な出現）
   renderWatchTargets();
   setWatchPhase("waiting");
   watchStatusMsg.textContent = "";
+  watchStatusMsg.classList.remove("is-mismatch");
   watchDoneBtn.style.display = "none";
   watchCancelBtn.style.display = "";
   if (watchModal._closeTimer) {
@@ -1618,13 +1968,23 @@ async function openWatchModal(gameDir = null) {
 }
 
 function renderWatchTargets() {
-  watchTargetList.innerHTML = watchSession.targets.map((t, i) => `
+  watchTargetList.innerHTML = watchSession.targets.map((t, i) => {
+    const hasAltSearch = t.search_url && t.search_url !== t.page_url;
+    return `
     <div class="watch-target-item" id="watch-target-${i}">
       <span class="dir-badge">${escapeHtml(t.target_dir)}/</span>
       <span class="t-name">${escapeHtml(t.file_name)}</span>
+      ${t.page_url ? `<button type="button" class="btn-ghost btn-xs watch-open-url-btn" data-watch-url="${escapeHtml(t.page_url)}">DLページ ↗</button>` : ""}
+      ${hasAltSearch ? `<button type="button" class="btn-ghost btn-xs watch-open-url-btn" data-watch-url="${escapeHtml(t.search_url)}" title="404等で開けない場合は検索から探せます">検索 ↗</button>` : ""}
       <span class="t-status" data-status="waiting">${window.i18n?.t("watch.item.waiting") || "待機中"}</span>
     </div>
-  `).join("");
+  `;
+  }).join("");
+  watchTargetList.querySelectorAll(".watch-open-url-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.watchUrl) openExternalUrls([btn.dataset.watchUrl]).catch(e => addLog(String(e), "warning"));
+    });
+  });
 }
 
 function setWatchPhase(phase) {
@@ -1645,8 +2005,15 @@ function stopPulse() {}
 // watcher イベント処理
 function handleWatcherProgress(ev) {
   if (!watchSession.sessionId || ev.session_id !== watchSession.sessionId) return;
-  addLog(ev.message, ev.phase === "placed" || ev.phase === "completed" ? "success" : "info");
+  const level = (ev.warning || ev.phase === "mismatch") ? "warning" : (ev.phase === "placed" || ev.phase === "completed" ? "success" : "info");
+  addLog(ev.message, level);
   watchStatusMsg.textContent = ev.message;
+  watchStatusMsg.classList.toggle("is-mismatch", ev.phase === "mismatch");
+
+  if (ev.phase === "mismatch") {
+    setWatchPhase("waiting");
+    return;
+  }
 
   if (ev.phase === "detected" || ev.phase === "hashing") {
     setWatchPhase("hashing");
@@ -1659,7 +2026,7 @@ function handleWatcherProgress(ev) {
 
   if (ev.phase === "placed") {
     setWatchPhase("placed");
-    markTarget(ev.matched_file, "placed");
+    markTarget(ev.matched_file, "placed", ev.warning || null);
     if (watchPhaseBadge && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && typeof watchPhaseBadge.animate === "function") {
       watchPhaseBadge.animate(
         [
@@ -1680,25 +2047,34 @@ function handleWatcherProgress(ev) {
   }
 }
 
-function setItemStatus(el, state) {
+function setItemStatus(el, state, warning = null) {
   const st = el.querySelector(".t-status");
   if (!st) return;
+  if (state === "placed" && warning) {
+    st.textContent = "⚠ 別ver配置OK";
+    st.title = warning;
+    st.dataset.status = "placed-warn";
+    return;
+  }
   const label = state === "placed"
     ? (window.i18n?.t("watch.item.placed") || "✔ 配置済み")
     : state === "hashing"
       ? (window.i18n?.t("watch.item.hashing") || "検証中...")
       : (window.i18n?.t("watch.item.waiting") || "待機中");
   st.textContent = label;
+  st.title = "";
   st.dataset.status = state;
 }
 
-function markTarget(fileName, state) {
+function markTarget(fileName, state, warning = null) {
   watchSession.targets.forEach((t, i) => {
     if (t.file_name === fileName) {
+      if (state === "placed") t.placed = true;
       const el = document.getElementById(`watch-target-${i}`);
       if (el) {
-        setItemStatus(el, state);
+        setItemStatus(el, state, warning);
         if (state === "placed") el.classList.add("placed");
+        if (warning) el.classList.add("placed-warn");
         if (state === "hashing") el.classList.add("hashing");
       }
     }
@@ -1757,10 +2133,11 @@ async function scanNowHandler() {
       destRoot: watchSession.gamePath,
     });
     if (result.matched.length > 0) {
+      const warnMap = new Map(result.warnings || []);
       for (const m of result.matched) {
-        m.placed = true;
-        markTarget(m.file_name, "placed");
-        addLog(`✔ 配置完了: ${m.file_name} (SHA-512 一致)`, "success");
+        const w = warnMap.get(m.file_name) || null;
+        markTarget(m.file_name, "placed", w);
+        addLog(w ? `⚠ ${m.file_name} (${w})` : `✔ 配置完了: ${m.file_name} (ハッシュ一致)`, w ? "warning" : "success");
       }
       setWatchPhase("placed");
       checkAllPlaced();
@@ -1800,10 +2177,11 @@ async function placeFromPaths(paths) {
       targetsJson: JSON.stringify(watchSession.targets.filter(t => !t.placed)),
       destRoot: watchSession.gamePath,
     });
+    const warnMap = new Map(result.warnings || []);
     for (const p of result.placed) {
-      p.placed = true;
-      markTarget(p.file_name, "placed");
-      addLog(`✔ 配置完了: ${p.file_name} (SHA-512 一致)`, "success");
+      const w = warnMap.get(p.file_name) || null;
+      markTarget(p.file_name, "placed", w);
+      addLog(w ? `⚠ ${p.file_name} (${w})` : `✔ 配置完了: ${p.file_name} (ハッシュ一致)`, w ? "warning" : "success");
     }
     for (const [path, reason] of result.failed) {
       addLog(`✘ ${path}: ${reason}`, "error");
@@ -1864,21 +2242,20 @@ function closeWatchModal() {
     watchModal._closeTimer = null;
   }, closeDelay);
   // 手動DLリストを更新 (未配置のみ)
+  const hadTargets = watchSession.targets.length > 0;
   currentManualTargets = currentManualTargets.filter(m => {
     const t = watchSession.targets.find(x => x.file_name === m.file_name);
     return !(t && t.placed);
   });
   if (manualDlList) {
     if (currentManualTargets.length > 0) {
-      manualDlList.innerHTML = currentManualTargets.map(item => `
-        <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--glass-border);">
-          <span class="dir-badge">${escapeHtml(item.target_dir)}/</span>
-          <span class="file-name-cell" style="flex: 1;">${escapeHtml(item.file_name)}</span>
-          ${item.page_url ? `<a class="url-link" href="${escapeHtml(item.page_url)}" target="_blank" style="white-space: nowrap;">🔗 ページを開く</a>` : `<span style="color: var(--text-muted); font-size: 12px;">リンクなし</span>`}
-        </div>
-      `).join("");
+      renderManualDlSection(currentManualTargets, watchSession.gamePath);
+      requestAnimationFrame(() => manualDlSection?.scrollIntoView({ behavior: "smooth", block: "center" }));
     } else {
       manualDlSection.style.display = "none";
+      if (hadTargets && currentMode === "sync") {
+        showSyncDoneAndFocusProfiles();
+      }
     }
   }
   addLog("モーダルを閉じました (監視は自動停止済み)。", "info");

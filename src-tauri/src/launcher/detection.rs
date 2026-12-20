@@ -10,6 +10,7 @@ use crate::manifest::{LoaderInfo, LoaderKind, ManifestV2};
 
 #[derive(Default, Debug)]
 pub struct ModMetadata {
+    pub mod_id: Option<String>,
     pub name: Option<String>,
     pub kind: Option<LoaderKind>,
     pub mc_version: Option<String>,
@@ -60,6 +61,7 @@ pub fn inspect_mod(path: &Path) -> ModMetadata {
     if let Some(content) = read("quilt.mod.json") {
         out.kind = Some(LoaderKind::Quilt);
         if let Ok(json) = serde_json::from_str::<Value>(&content) {
+            out.mod_id = json.pointer("/quilt_loader/id").and_then(Value::as_str).map(str::to_string);
             out.name = json.pointer("/quilt_loader/metadata/name").and_then(Value::as_str)
                 .or_else(|| json.get("name").and_then(Value::as_str)).map(str::to_string);
             if let Some(deps) = json.pointer("/quilt_loader/depends") {
@@ -76,6 +78,7 @@ pub fn inspect_mod(path: &Path) -> ModMetadata {
     if let Some(content) = read("fabric.mod.json") {
         out.kind = Some(LoaderKind::Fabric);
         if let Ok(json) = serde_json::from_str::<Value>(&content) {
+            out.mod_id = json.get("id").and_then(Value::as_str).map(str::to_string);
             out.name = json.get("name").and_then(Value::as_str).map(str::to_string);
             out.mc_version = json.pointer("/depends/minecraft").and_then(exact_mc);
         }
@@ -93,9 +96,10 @@ pub fn inspect_mod(path: &Path) -> ModMetadata {
             if let Ok(toml) = content.parse::<toml::Value>() {
                 let mods = toml.get("mods").and_then(toml::Value::as_array);
                 if let Some(first) = mods.and_then(|m| m.first()) {
-                    out.name = first.get("displayName").and_then(toml::Value::as_str)
-                        .or_else(|| first.get("modId").and_then(toml::Value::as_str)).map(str::to_string);
                     let mod_id = first.get("modId").and_then(toml::Value::as_str);
+                    out.mod_id = mod_id.map(str::to_string);
+                    out.name = first.get("displayName").and_then(toml::Value::as_str)
+                        .or(mod_id).map(str::to_string);
                     if let Some(deps) = mod_id.and_then(|id| toml.get("dependencies").and_then(|d| d.get(id)))
                         .and_then(toml::Value::as_array) {
                         out.mc_version = deps.iter().find(|d| d.get("modId").and_then(toml::Value::as_str) == Some("minecraft"))
@@ -110,6 +114,7 @@ pub fn inspect_mod(path: &Path) -> ModMetadata {
         out.kind = Some(LoaderKind::Forge);
         if let Ok(json) = serde_json::from_str::<Value>(&content) {
             let entry = json.as_array().and_then(|a| a.first()).or_else(|| json.get("modList").and_then(Value::as_array).and_then(|a| a.first()));
+            out.mod_id = entry.and_then(|e| e.get("modid")).and_then(Value::as_str).map(str::to_string);
             out.name = entry.and_then(|e| e.get("name")).and_then(Value::as_str).map(str::to_string);
             out.mc_version = entry.and_then(|e| e.get("mcversion")).and_then(exact_mc);
         }

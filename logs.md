@@ -510,3 +510,173 @@ ame や displayName をパースする処理 (extract_mod_name) を実装。同�
 - 【思考】: 根本原因を特定。起動時のcrystalCardEnter(transform: scale(0.985) translate3d(0, 6px, 0))再生中にcrystal-shell.jsがcard.getBoundingClientRect()で座標取得し、そのままResizeObserverがtransform終了時に発火しないため、WebGLガラス枠が約10px下にズレて固定されていた。DOM側の実際のクリップ枠は10px上にあったため、スクロールした要素がガラス枠の上線を超えてはみ出して見えていた。offsetLeft/offsetTop/offsetWidth/offsetHeightの確定レイアウト座標へ切り替え、animationend再同期とcontain: layout paint、さらに.main-content上下端の22pxソフトフェードマスクを追加して完全に解消した。
 - 【増設または改造及び削減したところ】: src/ui-demo/crystal-shell.js (getBoundingClientRectからoffsetLeft/Top/Width/Height確定レイアウト座標へ変更＋animationend再描画), src/ui-demo/modlinker-crystal.css (.crystal-cardにcontain: layout paint追加、.main-contentに上下22pxのmask-imageフェード追加)。
 - 【出力結果】: node --check・npm test (12/12合格)・npm run build:ui 正常完了。960x560画面のスクリーンショットにてWebGLガラス枠とDOMクリップ境界が1pxのズレもなく完全一致し、上下スクロール端も美しくフェードすることを視覚確認済み。
+
+[2026-12-19 22:17:44]
+- 【プロンプト】: スクロールはみ出し修正のgit pushと、effectcraft-cli.exe のMCP連携設定
+- 【思考】: スクロール修正(crystal-shell.js / modlinker-crystal.css / logs.md)をorigin/mainへコミット＆pushした上で、agy-customizationsスキルのMCP仕様書に従いeffectcraft-cli.exeのヘルプとstdioハンドシェイクを実測検証した。--autosaveはアクセス拒否(os error 5)となるケースを確認したため、安定稼働する args=[mcp] を ~/.gemini/config/mcp_config.json へ登録した。
+- 【増設または改造及び削減したところ】: origin/mainへコミット f799827 をpush。C:/Users/userkunn/.gemini/config/mcp_config.json に effectcraft MCPサーバー設定を追加。
+- 【出力結果】: git push (913b9fd..f799827 main -> main) 完了。effectcraft-cli.exe mcp のJSON-RPC initializeハンドシェイク(EffectCraft v0.26.0)成功確認済み。
+
+[2026-12-20 10:00:02]
+- 【プロンプト】: README.mdと関連素材を読み取り、EffectCraft(MCP連携)でModLinker 2.0のプロモーション用モーショングラフィックス動画(1920x1080 / 30fps / 約14秒 / H.264 MP4)を ./promo/ に制作（アイコンはすべてfetch/curl取得を使用）
+- 【思考】: README.md・package.json等から主要訴求ポイント（差分超高速同期・公式ランチャー完全連携とローダー自動導入・SHA-512手動MOD自動回収＆ZGC最適化）を抽出し、Iconify API(Lucide/Simple Icons)からfetch取得した6種のSVGアイコンをRGBA透明PNGバッジへラスタライズ＋ModLinker実画面2種(Silk Prism / Obsidian Iris)を撮影。EffectCraft MCP経由で4-Color Gradient背景・ガウスブラー光彩オーブ・アクセントライン・Easy Ease緩急アニメーション・Yu Gothic UI/Segoe UIタイポグラフィによる4シーン構成(14秒/420フレーム)を構築した。render_frameによる8点コンタクトシート視覚検品でマスク領域の切り抜きズレやCTAピル幅不足を検知し、全マスクのフル矩形再設定・UIスクリーン拡大・アイコン左端整列のブラッシュアップ後に再検品し、GPUレンダラーで1080p H.264書き出しを完了した。
+- 【増設または改造及び削減したところ】: 既存プロジェクトコードは一切変更せず、promo/ 配下に promo.ecproj・promo.mp4・assets/icons/(link/zap/layers/shield/download/githubのSVG/PNG)・assets/screens/(modlinker-silk/iris.png)・contact-sheet-v1/v2.png を新規生成。
+- 【出力結果】: promo/promo.ecproj 保存および promo/promo.mp4 (1920x1080, 30fps, 14秒/420フレーム, H.264 12Mbps, GPU加速13.57秒書き出し) 生成完了。8点コンタクトシートで文字化け・文字切れ・画像トリミング崩れ・要素重なりゼロを確認済み。
+
+[2026-12-20 10:51:44]
+- 【プロンプト】: 制作先パスを C:/Users/userkunn/Desktop/promo/modlinker-promo へ移設し、assets/Rameses B - archangel.mp3 のBGMを組み込んだ「音楽全編の横バージョン(1920x1080)」と「30秒の縦ショートバージョン(1080x1920)」の2本を制作
+- 【思考】: 移動先フォルダの Rameses B - archangel.mp3 (179.31秒 / 2分59秒) を全編聴き取り、0:23.0のDrop1・0:46のHalftime・0:56のDnB切替・1:07のBreakdown・1:29.5のRiser・1:51.5のDrop2・2:14のChorus・2:35.5のOutroへ完全ビート同期する設計とした。さらに追加6種のアイコン(cloud/cpu/globe/sparkles/package/terminal)をIconify APIからfetch取得＆透過PNG化し、移設で切れていた旧8素材のリンクも新パスへ再接続した。EffectCraft MCPのExtendScriptで30秒縦ショート(曲の0:16-0:46を抽出し7.0秒にDrop1直撃＋Audio Levelsフェード)とフル尺横バージョン(11チャプター・148レイヤー・2画面対比＆6タイルエコシステム網羅)を構築。コンタクトシート視覚検品で見出し幅の詰めを調整後、GPUレンダラーでH.264 12Mbps＋音声あり書き出しを完了。
+- 【増設または改造及び削減したところ】: C:/Users/userkunn/Desktop/promo/modlinker-promo/ 配下に promo.ecproj (2コンポジション統合・全素材パス再接続), promo-short-vertical-30s.mp4 (1080x1920/30fps/30秒/音声付), promo-full-landscape.mp4 (1920x1080/30fps/2分59秒/音声付), 追加fetchアイコン6種, 各種コンタクトシートを保存。
+- 【出力結果】: 30秒縦ショート(900フレーム, 24.33秒書き出し)および音楽全編横バージョン(5380フレーム, 155.29秒書き出し)の両MP4＋音声付き書き出しがエラーゼロで完了。全シーンのコンタクトシート検品済み。
+
+[2026-12-20 15:28]
+- 【プロンプト】: プロモ動画（音ハメ・フル尺横＋30秒縦ショート）制作完了後、ModLinker本体の開発へ復帰。手動DL時のCurseForge直リンク/ファイル絞り込みURL化、ダウンロードとパック導入・起動構成の画面分離および整理、ボタンの高さ・余白の全面統一、起動構成セクションでのメモリ/ZGC指定＆DL完了後のスムーズな起動構成誘導を実装してほしい（Crystal Liquid Glassデザインは維持）。
+- 【思考】:
+  1. プロモ動画は EffectCraft MCP 経由で Rameses B - archangel.mp3 (174 BPM / 87 BPM half-time) のビート位置を精密解析し、音ハメ・モーション付きで30秒縦ショート版とフル尺横版を構築・視覚検品・書き出しまで完了した。
+  2. ModLinker本体の手動DLは、CurseForge API /v1/mods から slug をバッチ取得して /minecraft/mc-mods/{slug}/download/{fileId} を最優先生成し、未知MODも Google 検索を廃止して version & gameVersionTypeId 絞り込み済みの CurseForge 検索URLへ誘導、さらに旧マニフェストの未絞り込みURLも自動昇格する設計にした。
+  3. UIは既存Crystal Liquid Glassの意匠を一切変えず、「ダウンロード」タブ直下に「起動構成」セクション（メモリ/ZGCバー＋一覧＋各プロファイルへの即時メモリ適用）を配置し、「パック導入」タブからマニフェスト入力欄や重複要素を削除して完全に役割を分離した。
+  4. スクショで指摘されたボタン高さ・角丸・間隔の不揃いを CSS の標準42px / コンパクト36px (.btn-sm) / 32px / 26px 体系で全面統一し、未定義だった .summary-actions / .profile-item 等のレイアウトを整備した。
+- 【増設または改造及び削減したところ】:
+  - src-tauri/src/launcher/detection.rs: ModMetadata に mod_id 抽出を追加。
+  - src-tauri/src/launcher/packs.rs: CurseForge APIキー利用時に /v1/mods から slug を取得し /minecraft/mc-mods/{slug}/download/{fileId} を生成するよう強化。
+  - src-tauri/src/lib.rs: CfFile.id 追加、slug バッチ取得、curseforge_manual_url / curseforge_files_filtered_url / manual_search_url_with_filter / upgrade_manual_page_url の実装とユニットテスト3件追加、および作成済み起動構成のメモリ・ZGCを型安全に再計算・適用する update_profile_jvm_cmd を追加。
+  - src/index.html / src/i18n/ja.json: 「パック導入」と「起動構成」を分離。起動構成セクション＋メモリ/ZGCバー＋DL完了誘導バナーをダウンロードタブ下に配置し、パック導入タブのマニフェスト入力欄や重複ボタンを削除。
+  - src/main.js: 起動構成の「メモリ適用」アクション (applyJvmToManagedProfile)、DL完了・手動回収完了時のスムーズスクロール＆ハイライト誘導 (showSyncDoneAndFocusProfiles / focusManagedProfiles)、待機モーダル各行の「DLページ ↗」ボタンを追加。
+  - src/ui-demo/modlinker-crystal.css: 全ボタンの高さ・角丸・ギャップを統一 (.btn-primary/.btn-ghost/.btn-danger/.btn-sm/.btn-match-input/.btn-xs) し、.summary-actions / .profile-item / .profile-jvm-bar / .sync-done-banner / #managed-profiles-section.is-highlighted のスタイルを整備。
+- 【出力結果】:
+  - Rust cargo test: 55/55 全通過。フロントエンド npm test: 12/12 全通過。node --check 構文エラーなし。
+  - プロモ動画も C:/Users/userkunn/Desktop/promo/modlinker-promo/ 内に promo-short-vertical-30s.mp4 (33.2MB) と promo-full-landscape.mp4 (170.9MB) の両方が出力完了。
+
+[2026-12-20 15:30]
+- 【プロンプト】: ゲームディレクトリは同期用とスキャン用で2つに分けたほうがいいかも。
+- 【思考】: 共通の #common-game-dir を使い回すと同期先と配布元スキャンフォルダを切り替えるたびに書き直しが発生するため、ダウンロードタブ先頭に「ゲームディレクトリ（同期用）」、マニフェスト生成タブ先頭に「ゲームディレクトリ（スキャン用）」を分離し、localStorage (game_path / scan_game_path) で独立保存する設計に変更した。
+- 【増設または改造及び削減したところ】:
+  - src/index.html: 共通 #common-game-dir を廃止し、#panel-sync 内に同期用 (#game-path-input / #browse-btn)、#panel-generate 内にスキャン用 (#scan-game-path-input / #browse-scan-btn) をそれぞれ独立配置。
+  - src/main.js: scanGamePathInput / browseScanBtn / handleBrowseScan を追加。initializeWorkspacePaths で game_path と scan_game_path を個別に復元・補完し、handleGenerateManifest と handleR2UploadUnknowns がスキャン用ディレクトリを参照するよう修正。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 16:06]
+- 【プロンプト】: 「起動構成」を左サイドバーの新セクションとしてダウンロードのすぐ下に配置し、パック読み込みはダウンロード画面にすべて統合してほしい。
+- 【思考】: サイドバーの並びを「ダウンロード → 起動構成 → マニフェスト生成 → 設定」の4タブ構成へ再編成し、「入れる」操作（パック読み込み＋マニフェスト差分同期）をすべてダウンロード画面へ統合、「管理・チューニング・起動」操作（作成済み起動構成一覧・メモリ/ZGC最適化・保存先・ローダー単体追加）を起動構成タブへ完全集約した。
+- 【増設または改造及び削減したところ】:
+  - src/index.html: サイドバーを「ダウンロード」「起動構成」「マニフェスト生成」「設定」の順に整理。パック読み込み・検出表示・プロファイル名＆ワンクリック同期バー・サマリーを #panel-sync へ統合し、#panel-launcher を独立した「起動構成」タブ（一覧・メモリ/ZGCバー・保存先・ローダー単体追加）として再構成。
+  - src/main.js: DL完了バナー「起動構成を開く →」および「起動構成で変更 →」から起動構成タブへ遷移する focusManagedProfiles を更新し、ローダー単体作成ハンドラ handleStandaloneLoaderSync を追加。
+  - src/i18n/ja.json / src/ui-demo/crystal-shell.js / src/ui-demo/modlinker-crystal.css: タブラベル・サブタイトル・.pack-launch-bar スタイルを更新。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 16:22]
+- 【プロンプト】: 起動構成タブにメモリオプションとローダー指定インストーラーが入っているのはおかしい。ダウンロード画面に「起動構成を作成」と「メモリ/ZGC」を入れ、パックの読み込みはダウンロードの一番下セクションにしてほしい。
+- 【思考】: 役割分担を完全に直感化した。「ダウンロード」タブに ①マニフェスト同期 → ②起動構成を作成（プロファイル名・ローダー指定・メモリ/ZGC最適化・作成ボタン・サマリー） → ③コンソール → ④パックを読み込む（一番下セクション）の順で配置し、「起動構成」タブは純粋に作成済み起動構成の管理（一覧・起動・フォルダ・登録）と保存先設定のみにスッキリ整理した。
+- 【増設または改造及び削減したところ】:
+  - src/index.html: #panel-sync を「マニフェスト同期 → 起動構成を作成 & メモリ/ZGC → コンソール → パックを読み込む（最下部）」の順に再編成。#panel-launcher（起動構成タブ）からメモリオプションとローダー指定を削除し、作成済み一覧＋保存先＋コンソールのみの純粋な管理画面に整理。
+  - src/main.js: handleLauncherSync がマニフェスト・パック・ローダー単体すべてに対応して起動構成を作成できるよう統合し、パック読み込み時・ローダーヒント押下時に #create-profile-section へスムーズスクロールするよう調整。起動構成タブの不要なメモリ適用ボタン・単体作成ハンドラを整理。
+  - src/ui-demo/crystal-shell.js: 各タブのサブタイトルを更新。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 16:43]
+- 【プロンプト】: 同期用のディレクトリはそれぞれの起動構成側にあるといい。ダウンロード画面の同期ディレクトリ欄を消し、マニフェストを読み込んだらプロファイル名や設定が表示されていく見やすい段階UIにしてほしい。
+- 【思考】: ダウンロード初期画面の情報量を最小化し、マニフェスト(JSON)またはパックを読み込んだ瞬間に #create-profile-section（検出情報・自動補完されたプロファイル名・メモリ/ZGC・ローダー設定・作成/同期ボタン）がスッと展開されるプログレッシブ・ディスクロージャー設計にした。また同期先ディレクトリは「起動構成」タブの各カードに明示＆「MODを同期」ボタンでその起動構成を同期先にセットできる自然な連携にした。
+- 【増設または改造及び削減したところ】:
+  - src/index.html: ダウンロード画面から同期用ゲームディレクトリ入力欄を削除（内部保持 hidden 化＋起動構成選択時のみコンパクトな #sync-target-bar を表示）。#create-profile-section を初期非表示にし、マニフェスト/パック読み込みまたは「＋ ローダーのみ指定して作成」押下で展開されるよう整理。
+  - src/main.js: handleBrowseManifest に自動 detectManifest / プロファイル名自動補完 / revealCreateProfileSection("MANIFEST") を組み込み。起動構成タブの各カードに「同期ディレクトリ」表示と「MODを同期」アクション (setSyncTargetProfile) を追加。
+  - src/ui-demo/modlinker-crystal.css: .sync-target-bar / .sync-sub-actions / .reveal-section / .profile-dir-line のスタイルを追加。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 16:44]
+- 【プロンプト】: 手動ダウンロードの案内が小さいので、ダウンロード後に大きめ・見落としにくい「手動ダウンロードが必要なMODあり」の記載と導線を出してほしい。
+- 【思考】: 差分同期後・パック導入完了後の両方で、手動DL対象が1件以上ある場合にアンバー・クリスタル調の大きめ強調カード (.manual-alert-card) と鮮やかなオレンジグラデーションのアクションボタン (.btn-amber) を最上部に表示し、ワンクリックで自動回収モーダル＆絞り込み済みDLページを開けるよう強化した。
+- 【増設または改造及び削減したところ】:
+  - src/index.html: #manual-dl-section を警告アイコン・見出し・説明・アクションボタン (#open-manual-watch-btn) 付きの .manual-alert-card へ刷新。
+  - src/main.js: renderManualDlSection() を新設し、差分チェック・ワンクリック同期完了サマリー上部 (.manual-alert-inline)・自動回収モーダル閉鎖後（残件あり時）のすべてで大きく見やすい手動DL案内カードと個別「DLページを開く ↗」ボタンを表示するよう統合。
+  - src/ui-demo/modlinker-crystal.css: .manual-alert-card / .manual-alert-icon / .btn-amber / .manual-dl-row のライト・ダーク両対応スタイルを追加。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 16:49]
+- 【プロンプト】: 手動ダウンロード時、同じMinecraftバージョンでもMODのバージョンが微妙に違うとハッシュ不一致で進まないことがある。MODのバージョンが違っていても、同一MODかつMinecraftバージョン（とローダー）が合っていれば小さな警告付きで配置OKにしてほしい。
+- 【思考】: 1次照合は従来どおり SHA-512 / SHA-1 完全一致を最優先しつつ、ハッシュ不一致時の2次フォールバックとして JAR 内メタデータ (inspect_mod) を検証し、「壊れていない有効なJAR」「同一MOD (mod_id / name / ファイル名正規化キー一致)」「ローダー一致」「Minecraftバージョン一致」の全条件を満たす場合のみ実際のファイル名で配置を許可し、小さな警告 (⚠ 別ver配置OK) を付与する2段階判定を実装した。別MCバージョンや無関係なファイルは確実に拒否する。
+- 【増設または改造及び削減したところ】:
+  - src-tauri/src/watcher.rs: WatchTarget に project_name / mc_version / loader_kind を追加。matches_compatible_mod_version() を実装し、scan_and_place / start_watcher / scan_once / place_files のすべてで2段階マッチング＋警告 (warning / warnings) を返すよう拡張。新規ユニットテスト2件 (test_compatible_mod_different_version_same_mc_places_with_warning / test_wrong_mc_version_is_rejected) を追加。
+  - src-tauri/src/lib.rs: DiffEntry と detect_manifest_info に project_name / mc_version / loader_kind を載せてフロントへ渡すよう拡張。
+  - src/main.js / src/ui-demo/modlinker-crystal.css: watchSession.targets へ mc_version / loader_kind / project_name を付与し、別バージョン配置時に待機モーダル行へ小さな警告バッジ (⚠ 別ver配置OK + ツールチップ詳細) とログ警告を表示して完了へ進めるよう実装。
+- 【出力結果】: Rust cargo test 57/57 全通過、フロントエンド npm test 12/12 全通過、node --check 構文エラーなし。
+
+[2026-12-20 17:08]
+- 【プロンプト】: ブラウザで開くとき新しいウィンドウで開いてほしい。設定で切り替えられるようにしつつ、デフォルトは新しいウィンドウにしてほしい。
+- 【思考】: Windows/macOS で既定ブラウザを安全に検出し、Chromium系 (Chrome/Edge/Brave/Vivaldi/Opera/Arc) には --new-window、Firefox系には -new-window / -new-tab を直接渡して起動する try_open_in_new_window() を実装した。複数MODの手動DLページを開く際は open_browser_urls でまとめて1回呼ぶことで「1つの新しい専用ウィンドウ内に全対象タブが綺麗にまとまって開く」ようにし、未知ブラウザや失敗時は従来の opener::open_url へ安全フォールバックする設計とした。
+- 【増設または改造及び削減したところ】:
+  - src-tauri/src/browser_paths.rs: validate_http_url() (http/httpsのみ許可)、Windows レジストリ UserChoice/ProgId からの既定ブラウザ検出 (CREATE_NO_WINDOW)、try_open_in_new_window()、ユニットテスト test_validate_http_url_and_browser_classification を追加。
+  - src-tauri/src/lib.rs: open_browser(url, new_window) 拡張および複数URL一括起動用の open_browser_urls(urls, new_window) コマンドを追加（new_window 省略時デフォルト true）。
+  - src/index.html: 設定パネル (#panel-settings) に「ブラウザの開き方（新しいウィンドウ / 通常タブ）」セレクト (#browser-open-mode-select) を追加。
+  - src/main.js: openExternalUrls() を新設し、手動DL一括起動・個別DLリンク・パック手動DL・テーブル内外部リンク (.url-link) のすべてを新ウィンドウ既定設定に統一。
+- 【出力結果】: Rust cargo test 58/58 全通過、フロントエンド npm test 12/12 全通過、node --check 構文エラーなし。
+
+[2026-12-20 17:10]
+- 【プロンプト】: 添付スクショの「＋ ローダーのみ指定して作成」ボタンとその下のローダー案内カード (.sync-loader-hint) が上下に接触してキツキツになっているのを直してほしい。
+- 【思考】: .sync-loader-hint に margin-top がなく上のボタン行と 0px で接していたのが直接原因。さらにマニフェスト/パック読み込み後は既に起動構成作成セクションが展開されているため、冗長な「＋ ローダーのみ指定して作成」ボタンを自動で隠すことで見た目もスッキリさせた。
+- 【増設または改造及び削減したところ】:
+  - src/ui-demo/modlinker-crystal.css: .sync-sub-actions の margin-top を 16px に拡大し、.sync-loader-hint に margin-top: 14px; padding: 13px 16px; を追加して呼吸余白を確保。
+  - src/main.js: revealCreateProfileSection でマニフェスト/パック読み込み時は重複する #toggle-manual-profile-btn を自動で非表示化。
+- 【出力結果】: npm test (12/12) 全通過、node --check 構文エラーなし。
+
+[2026-12-20 17:15]
+- 【プロンプト】: 画面録画 (画面録画 2026-12-20 171125.mp4) にて、CurseForge 検索画面で [1.21.8][Fabric] フィルタが掛かっているのに「Download」ボタンを押すと最新MC版 (journeymap-neoforge-26.1-6.0.0.jar) が落ちてしまう問題への対策相談。
+- 【思考】: 録画から「CurseForge 検索一覧の Download ボタンは URL のフィルタ条件を無視して常に全体最新 mainFile を落とす」というサイト側仕様の罠を特定。さらに動画内の JourneyMap・Shulker Box Tooltip はいずれも Modrinth 公式公開API（APIキー不要）に MC 1.21.8 / Fabric 版が存在することを実測確認した。そこで (1) generate_manifest と check_sync_diff の両方で Modrinth 公開検索API による厳密一致フォールバックを追加し、APIキーなしでも公式 cdn.modrinth.com から自動DL救済できるようにし、(2) CurseForge 限定MOD向けに待機モーダルへ「検索一覧のDownloadを押さずMOD名→Filesタブから選択」ガイドと、(3) 別MC版・別ローダーを誤DLした瞬間に watcher が理由を即時診断通知 (phase: mismatch) する3段対策を実装した。
+- 【増設または改造及び削減したところ】:
+  - src-tauri/src/lib.rs: lookup_modrinth_by_name_and_env() を追加。generate_manifest および check_sync_diff でハッシュ不一致・手動DL対象でも Modrinth に同MC版・同ローダーの厳密一致版があれば公式URLで自動DLへ昇格。
+  - src-tauri/src/watcher.rs: diagnose_wrong_env_download() を追加し、同一MODの別MC版・別ローダーを誤DLした瞬間に phase="mismatch" で分かりやすい警告メッセージを即時通知。
+  - src/index.html / src/main.js / src/ui-demo/modlinker-crystal.css: 待機モーダルに CurseForge 検索時のガイドバナー (#watch-cf-tip) と誤バージョンDL時の赤強調メッセージ (.watch-status.is-mismatch) を追加。
+- 【出力結果】: Rust cargo test 58/58 全通過、フロントエンド npm test 12/12 全通過、node --check 構文エラーなし。
+
+[2026-12-20 17:27]
+- 【プロンプト】: 自動DL対象にならなかった件の修正、および CurseForge の `/files/all?page=1&pageSize=20&version=1.21.8&gameVersionTypeId=4&showAlphaFiles=hide` まで自動割り出しできるかの確認・実装
+- 【思考】: ユーザーの実マニフェスト（Fabric 1.21.8）と同期経路を調査した結果、`run_launcher_sync`（起動構成を作成/同期開始）が Modrinth 自動救済を通っていなかったこと、またフロント側が同期後も `detect_manifest_info` の古い `manual_targets` を参照していたことが原因だった。そこで共通の並列 Modrinth 自動救済関数 `rescue_manifest_mods_via_modrinth` を作り、`run_launcher_sync`・`check_sync_diff`・`sync_mods` すべてに統合した。さらに、Modrinth に無い CurseForge 専用 MOD 向けに、JARファイル名・`mod_id`・表示名から slug を推定して `/minecraft/mc-mods/{slug}/files/all?page=1&pageSize=20&version=<mc>&gameVersionTypeId=<id>&showAlphaFiles=hide` を自動生成する `resolve_manual_urls` を実装し、万一 slug が 404 だった場合の保険として「検索 ↗」ボタンも併設した。
+- 【増設または改造及び削減したところ】:
+  - `src-tauri/src/lib.rs`: `curseforge_files_filtered_url` に `&showAlphaFiles=hide` を追加。`derive_slug_from_file_name` / `derive_curseforge_slug` / `resolve_manual_urls` / `build_manual_target_info` / `rescue_manifest_mods_via_modrinth` を実装し、`lookup_modrinth_by_name_and_env` に直接プロジェクト照会・ファイル名一致優先を追加。`run_launcher_sync`・`check_sync_diff`・`sync_mods`・`detect_manifest_info` すべてに統合し、単体テスト＋実通信検証テストを追加。
+  - `src-tauri/src/launcher/pipeline.rs`: `ManualTargetInfo` を新設し、`SyncSummary` に `rescued_modrinth` と救済後の残り `manual_targets` を返却するよう拡張。
+  - `src/main.js`: `handleLauncherSync`・`renderLauncherSummary` が `summary.manual_targets` と `rescued_modrinth` を反映するよう修正。手動DL一覧および待機モーダルにフォールバック用の「検索 ↗」ボタンを追加。
+- 【出力結果】: `cargo test` 59/59 パス、実API検証テスト (`live_rescue_modrinth_resolves_journeymap_and_shulkerboxtooltip`) で JourneyMap と Shulker Box Tooltip が 0.63 秒で両方 `cdn.modrinth.com` 自動DLへ昇格することを確認。`node --check src/main.js`・`npm test` (12/12)・`npm run build:ui` もすべて正常完了。
+
+[2026-12-20 17:45]
+- 【プロンプト】: 起動構成が正常に作成できておらず、Minecraft 公式ランチャー側に追加されていない問題の修正
+- 【思考】: 実際の `%APPDATA%\.minecraft\launcher_profiles.json` とユーザーの作成したプロファイル（`C:\Users\userkunn\Desktop\test\dekitateserver` や `C:\Users\userkunn\minecraft\fablic 1.21.8`）を確認した結果、フロントエンドの `handleLauncherSync` が同期用フォルダ（`gamePathInput.value`）をそのまま `game_root` として `run_launcher_sync` に渡していたため、公式ランチャーが参照する `%APPDATA%\.minecraft\launcher_profiles.json` ではなく隔離プロファイルフォルダ内の別 `launcher_profiles.json` に書き込まれていたことが根本原因だった。また `list_managed_profiles` が実際の公式 `launcher_profiles.json` を照合せず `official_registered: true` をそのまま信じていたため未登録に気づけなかった。
+- 【増設または改造及び削減したところ】:
+  - `src-tauri/src/launcher/profiles.rs`: 公式 `.minecraft` ルートを強制優先する `resolve_official_game_root` と、公式 `launcher_profiles.json` 内の実登録を検証する `is_registered_in_official` を実装。`list_managed_profiles`・`register_managed_profile` で既存の誤った `game_root` を自動修復＆未登録検出するように改善し、`upsert_profile` で `javaDir` 未指定時に空文字を書かないよう修正。単体テスト2件を追加。
+  - `src-tauri/src/lib.rs`: `run_launcher_sync` が常に `resolve_official_game_root` 経由で公式 `.minecraft` を使うよう防御強化。
+  - `src-tauri/src/launcher/pipeline.rs`: `SyncSummary` に実際に書き込んだ `official_profiles_path` を追加。
+  - `src/main.js`: `handleLauncherSync` が常に `defaultGameRoot`（公式 `.minecraft`）を渡すよう修正し、`renderLauncherSummary` に登録先パス表示と保留時の目立つ警告カードを追加。
+- 【出力結果】: `cargo test` 61/61 パス（1 ignored）、`node --check src/main.js`・`npm test` (12/12)・`npm run build:ui` すべて正常完了。既存の `dekitateserver` 等も起動構成タブで未登録として自動検出され、「公式ランチャーに登録」または「公式ランチャーで開く」で `%APPDATA%\.minecraft\launcher_profiles.json` に正しく登録できるようになった。
+
+[2026-12-20 17:56]
+- 【プロンプト】: 生成した ModLinker アイコン画像（`C:\Users\userkunn\Downloads\Generated Image December 20, 2026 - 5_51PM.jpg`）をプロジェクトへ組み込み
+- 【思考】: 元画像（2048×2048 JPG）には広い白余白と右下のドロップシャドウが含まれていたため、ガラススクワークル本体の厳密な輪郭（`[410..1638]×[410..1638]`）をピクセル計測して切り出し、アンチエイリアス付きの角丸透過マスクで白フチ・影残りのない 1024×1024 透過PNGを生成した。視覚検品でエッジを確認したのち、`npx tauri icon` で Tauri 全プラットフォーム用アイコン（`.ico` / `.icns` / 各サイズPNG）を一括更新し、アプリ内ロゴとファビコンにも反映した。
+- 【増設または改造及び削減したところ】:
+  - `src/assets/modlinker-icon.png`: 透過切り抜き済み 1024×1024 マスターアイコンを新規作成。
+  - `src-tauri/icons/*`: `npx tauri icon src/assets/modlinker-icon.png` で `icon.ico`, `icon.icns`, `32x32.png`, `64x64.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, StoreLogo 等を一括更新。
+  - `src/index.html` / `src/ui-demo/modlinker-crystal.css`: ファビコンとサイドバー左上の `.brand-emblem` を新アイコン画像に差し替え、透過ガラスが自然になじむスタイルへ調整。
+- 【出力結果】: 透過切り抜きアイコンを視覚確認済み。`npm test` (12/12)・`npm run build:ui` すべて正常完了。
+
+[2026-12-20 18:01]
+- 【プロンプト】: 新規起動構成の初回起動時に「マイクラへようこそ」・言語選択を省いて ModLinker の言語を反映する機能、および ModLinker 本体の言語を PC の言語へ自動同期（手動変更後は自動同期しない）する機能の実装
+- 【思考】: 1) Minecraft の `options.txt`（実環境で確認済み）は `lang:<mc_lang>`・`onboardAccessibility:false`・`tutorialStep:none`・`narrator:0` で初回オンボーディングと初期言語を制御できるため、`run_launcher_sync` 時に新規プロファイルへ自動生成（既存の `lang:` は絶対に上書きしない）する設計とした。2) 従来の `i18n.js` は自動起動時にも `localStorage["locale"]` を書き込んで固定化してしまっていたため、`locale_manual` フラグを導入して「未設定時は OS 表示言語（Win32 `GetUserPreferredUILanguages` / `GetUserDefaultLocaleName` ＋ `navigator.language`）に自動追従、ユーザーが別言語を手動選択した時点で `locale_manual=1` を記録し以後は自動同期を完全停止」する仕組みに改修した。
+- 【増設または改造及び削減したところ】:
+  - `src-tauri/src/lib.rs`: OS 表示言語を取得する `system_locale_tag` と Tauri コマンド `get_system_locale` を追加。
+  - `src-tauri/src/launcher/pipeline.rs`: `LauncherSyncOptions.locale`、`minecraft_lang_code`（全20言語対応）、`seed_minecraft_options`（初回 `options.txt` 自動生成・既存言語の非上書き保証）および単体テスト2件を追加。
+  - `src/i18n.js`: `matchSupportedLocale`・`isManualLocale`・`detectSystemLocale`・`setAutoLocale` を追加し、`setLocale(lang, { manual })` で手動選択時のみロックするよう修正。
+  - `src/main.js`: 起動時・`languagechange`・ウィンドウフォーカス時に自動モードなら PC 言語へ自動同期するよう連携。設定の言語ドロップダウンに「🌐 自動 (PCの言語に合わせる)」を追加し、特定言語を手動選択したら自動同期を停止。`handleLauncherSync` から現在の `locale` を Rust 側へ送信。
+- 【出力結果】: `cargo test` 63/63 パス（1 ignored）、`node --check`・`npm test` (12/12)・`npm run build:ui`・`i18n.js` の自動同期＆手動ロック検証テストすべて正常完了。
+
+[2026-12-20 18:05]
+- 【プロンプト】: タスクバーへのアイコン適用、およびアイコンが少し小さく見えるサイズ感の改善
+- 【思考】: スクリーンショットを確認したところ、初回切り抜き時に入れた外周余白（`pad = 44`）のせいで、Windows タスクバー上で正方形フルサイズの Minecraft ランチャー（クリーパー）アイコンより一回り小さく見えていた。そこで余白ゼロのフルブリード 1024×1024 透過PNGへ再生成して `npx tauri icon` で全アイコンを再構築し、さらに `src-tauri/src/lib.rs` の `.setup()` で `win.set_icon(icon.clone())` を明示適用、`src-tauri/build.rs` に `cargo:rerun-if-changed` を追加して Windows リソースのキャッシュ残りを防止した。
+- 【増設または改造及び削減したところ】:
+  - `src/assets/modlinker-icon.png` / `src-tauri/icons/*`: 外周余白ゼロ（1024×1024 フルブリード）で透過アイコンと `.ico` / `.icns` / 各サイズ PNG を再生成（不要なモバイル用 `android` / `ios` フォルダは削除）。
+  - `src-tauri/src/lib.rs`: `.setup()` 内で `win.set_icon(app.default_window_icon())` を明示設定し、タスクバーへ確実に新アイコンを適用。
+  - `src-tauri/build.rs`: `icons/icon.ico` と `icons/128x128@2x.png` の変更時に確実に再ビルドされるよう `rerun-if-changed` を追加。
+  - `src/ui-demo/modlinker-crystal.css`: フルブリード化に合わせてサイドバー `.brand-emblem` を `42px × 42px` に微調整。
+- 【出力結果】: `128x128@2x.png` のフルブリード化を視覚確認済み。`npm test` (12/12)・`npm run build:ui` 正常完了。
+
+[2026-12-20 20:54]
+- 【プロンプト】: git への push および v2.0.0 リリースタグの作成・公開
+- 【思考】: 未追跡ファイルからローカル作業用ファイル（`sample.mp4`, `UI仕様書.txt`, 未使用の旧 `src-tauri/src/pipeline.rs`）を除外し、プロジェクト本番ファイル（Rust/JS/CSS/HTML/アイコン/i18n/logs.md）のみをステージングして `v2.0.0` としてコミット・注釈付きタグ作成・`origin` へ push する。`v2.0.0` タグにより GitHub Actions の `Release` ワークフローが自動起動する構成を確認済み。
+- 【増設または改造及び削減したところ】: `main` ブランチへの v2.0.0 コミット作成、`v2.0.0` タグ付与、`origin` への push。
+- 【出力結果】: push 実行中。

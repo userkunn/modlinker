@@ -30,6 +30,64 @@ let dictionary = {};
 let fallbackDict = {};
 
 /**
+ * BCP-47 ロケールタグを SUPPORTED_LOCALES のコードに正規化する
+ */
+function matchSupportedLocale(tag) {
+  if (!tag || typeof tag !== "string") return null;
+  const cleaned = tag.trim().replace(/_/g, "-");
+  if (!cleaned) return null;
+  const lower = cleaned.toLowerCase();
+
+  // 完全一致 (大文字小文字無視)
+  const exact = SUPPORTED_LOCALES.find(l => l.code.toLowerCase() === lower);
+  if (exact) return exact.code;
+
+  // 中国語 簡体字/繁体字
+  if (lower.startsWith("zh")) {
+    if (lower.includes("hant") || lower.includes("-tw") || lower.includes("-hk") || lower.includes("-mo")) {
+      return "zh-TW";
+    }
+    return "zh-CN";
+  }
+
+  // ポルトガル語
+  if (lower.startsWith("pt")) return "pt-BR";
+
+  // プライマリ言語コード一致 (e.g., "ja-JP" -> "ja", "en-US" -> "en")
+  const primary = lower.split("-")[0];
+  const byPrimary = SUPPORTED_LOCALES.find(l => l.code.toLowerCase() === primary || l.code.toLowerCase().startsWith(primary + "-"));
+  return byPrimary ? byPrimary.code : null;
+}
+
+/**
+ * ユーザーが手動で言語を選択済みか (true の場合は以後 PC 言語への自動同期を行わない)
+ */
+function isManualLocale() {
+  return localStorage.getItem("locale_manual") === "1"
+    && SUPPORTED_LOCALES.some(l => l.code === localStorage.getItem("locale"));
+}
+
+/**
+ * PC (OS / ブラウザ) の言語から最適なサポート言語を検出する
+ */
+function detectSystemLocale(osLocaleTag = null) {
+  const candidates = [];
+  if (osLocaleTag) candidates.push(osLocaleTag);
+  if (Array.isArray(navigator.languages)) candidates.push(...navigator.languages);
+  if (navigator.language) candidates.push(navigator.language);
+  try {
+    const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+    if (intlLocale) candidates.push(intlLocale);
+  } catch (_) { /* ignore */ }
+
+  for (const tag of candidates) {
+    const matched = matchSupportedLocale(tag);
+    if (matched) return matched;
+  }
+  return "ja";
+}
+
+/**
  * 言語辞書を読み込む
  */
 async function loadLocale(lang) {
@@ -45,8 +103,10 @@ async function loadLocale(lang) {
 
 /**
  * 言語を切り替える
+ * @param {string} lang
+ * @param {{ manual?: boolean }} [options] manual=true のとき手動固定し、以後のPC自動同期を停止する
  */
-async function setLocale(lang) {
+async function setLocale(lang, options = {}) {
   const dict = await loadLocale(lang);
   if (!dict) {
     console.warn(`[i18n] Locale '${lang}' not available, falling back to 'ja'`);
@@ -65,9 +125,23 @@ async function setLocale(lang) {
 
   currentLocale = lang;
   document.documentElement.lang = lang;
-  localStorage.setItem("locale", lang);
+  if (options.manual === true) {
+    localStorage.setItem("locale_manual", "1");
+    localStorage.setItem("locale", lang);
+  }
   applyLocale();
   window.dispatchEvent(new CustomEvent("modlinker:locale", { detail: lang }));
+}
+
+/**
+ * PCの言語に自動同期するモードへ戻す
+ */
+async function setAutoLocale(osLocaleTag = null) {
+  localStorage.removeItem("locale_manual");
+  localStorage.removeItem("locale");
+  const sysLang = detectSystemLocale(osLocaleTag);
+  await setLocale(sysLang, { manual: false });
+  return sysLang;
 }
 
 /**
@@ -120,21 +194,13 @@ function applyLocale() {
 }
 
 /**
- * ブラウザ言語から最適なロケールを検出
+ * 手動固定があればそれを返し、未固定ならPC言語を返す
  */
-function detectLocale() {
-  const saved = localStorage.getItem("locale");
-  if (saved && SUPPORTED_LOCALES.some(l => l.code === saved)) return saved;
-
-  const browserLang = navigator.language || "ja";
-  // 完全一致
-  if (SUPPORTED_LOCALES.some(l => l.code === browserLang)) return browserLang;
-  // プレフィックス一致 (e.g., "ja-JP" -> "ja")
-  const prefix = browserLang.split("-")[0];
-  const match = SUPPORTED_LOCALES.find(l => l.code === prefix || l.code.startsWith(prefix));
-  if (match) return match.code;
-
-  return "ja";
+function detectLocale(osLocaleTag = null) {
+  if (isManualLocale()) {
+    return localStorage.getItem("locale");
+  }
+  return detectSystemLocale(osLocaleTag);
 }
 
 /**
@@ -148,9 +214,13 @@ function getCurrentLocale() {
 window.i18n = {
   SUPPORTED_LOCALES,
   setLocale,
+  setAutoLocale,
   loadLocale,
   t,
   applyLocale,
   detectLocale,
+  detectSystemLocale,
+  matchSupportedLocale,
+  isManualLocale,
   getCurrentLocale,
 };

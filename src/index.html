@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ModLinker - MOD Sync Client</title>
+    <link rel="icon" type="image/png" href="assets/modlinker-icon.png" />
     <script>
       (() => {
         const root = document.documentElement;
@@ -65,10 +66,7 @@
           <!-- ブランドアイデンティティ -->
           <div class="brand-header">
             <div class="brand-emblem" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
+              <img src="assets/modlinker-icon.png" alt="ModLinker" class="brand-emblem-img" draggable="false" />
             </div>
             <div class="brand-copy">
               <div class="brand-name-row">
@@ -91,6 +89,12 @@
               </svg>
               <span data-i18n="nav.download">ダウンロード</span>
             </button>
+            <button class="nav-item" id="nav-launcher-btn" aria-label="起動構成" data-i18n="nav.launcher" data-i18n-attr="aria-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span data-i18n="nav.launcher">起動構成</span>
+            </button>
             <button class="nav-item" id="nav-mode-generate" aria-label="マニフェスト生成" data-i18n="nav.generate" data-i18n-attr="aria-label">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -99,12 +103,6 @@
                 <line x1="16" y1="17" x2="8" y2="17"/>
               </svg>
               <span data-i18n="nav.generate">マニフェスト生成</span>
-            </button>
-            <button class="nav-item" id="nav-launcher-btn" aria-label="パック / 起動構成" data-i18n="nav.launcher" data-i18n-attr="aria-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
-              <span data-i18n="nav.launcher">パック / 起動構成</span>
             </button>
             <button class="nav-item" id="nav-settings-btn" aria-label="設定" data-i18n="nav.settings" data-i18n-attr="aria-label">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -174,11 +172,11 @@
             </div>
 
             <div class="header-meta-links">
-              <button type="button" class="meta-link-btn" data-action="open-official">
+              <button type="button" class="meta-link-btn" id="header-open-official-btn" data-action="open-official">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8 5 19 12 8 19 8 5"/></svg>
                 <span data-i18n="hero.open">公式ランチャーを開く</span>
               </button>
-              <button type="button" class="meta-link-btn" data-action="import-pack">
+              <button type="button" class="meta-link-btn" id="header-import-pack-btn" data-action="import-pack" style="display: none;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5"/></svg>
                 <span data-i18n="hero.import">パックを読み込む</span>
               </button>
@@ -186,77 +184,160 @@
           </div>
         </header>
 
-        <!-- 共通: ゲームディレクトリ設定（フレームレス） -->
-        <section id="common-game-dir" class="pane-section">
-          <div class="input-group">
-            <label for="game-path-input">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
-              </svg>
-              <span data-i18n="common.game_dir">ゲームディレクトリ（同期・スキャン用）</span>
-            </label>
-            <div class="input-row">
-              <input type="text" id="game-path-input" placeholder="例: C:\Users\user\AppData\Roaming\.minecraft" data-i18n="common.game_dir_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
-              <button class="btn-icon" id="browse-btn" title="フォルダを選択" data-i18n="common.browse" data-i18n-attr="title">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/>
-                </svg>
-              </button>
-            </div>
-            <div class="hint-text" data-i18n="common.game_dir_hint">通常の同期・スキャン先です。新しい起動構成はホーム直下の minecraft に作成します。</div>
-          </div>
-        </section>
-
-        <!-- ═══ パネル1: ダウンロード (同期) モード ═══ -->
+        <!-- ═══ パネル1: ダウンロード (マニフェスト/パック読み込み → 自動展開でプロファイル名・メモリ・同期) ═══ -->
         <section id="panel-sync" class="mode-panel active">
-          <div class="pane-section">
-            <div class="action-row">
-              <div class="input-group" style="flex: 1; min-width: 0;">
-                <label for="manifest-input">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                  </svg>
-                  <span data-i18n="sync.manifest_file">マニフェストファイル (JSON)</span>
-                </label>
-                <div class="input-row">
-                  <input type="text" id="manifest-input" placeholder="ファイルが選択されていません" data-i18n="sync.manifest_placeholder" data-i18n-attr="placeholder" spellcheck="false" readonly style="cursor: pointer;" />
-                  <button class="btn-icon" id="browse-manifest-btn" title="ファイルを選択" data-i18n="common.select_file" data-i18n-attr="title">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/>
+          <!-- 内部保持用（各起動構成の「MODを同期」または既定 .minecraft が自動設定される） -->
+          <input type="hidden" id="game-path-input" value="" />
+
+          <!-- ① マニフェスト読み込み -->
+          <div class="pane-section stack-md">
+            <!-- 起動構成から「MODを同期」を選んだ時だけ表示されるコンパクトな同期先バッジ -->
+            <div class="sync-target-bar" id="sync-target-bar" style="display: none;">
+              <div class="sync-target-copy">
+                <span class="opt-label">同期先の起動構成</span>
+                <strong id="sync-target-name">—</strong>
+                <small id="sync-target-path">—</small>
+              </div>
+              <button type="button" class="btn-ghost btn-sm" id="sync-target-clear-btn">新規作成に戻す</button>
+            </div>
+
+            <div>
+              <div class="action-row">
+                <div class="input-group" style="flex: 1; min-width: 0;">
+                  <label for="manifest-input">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="14 2 14 8 20 8"/>
                     </svg>
-                  </button>
+                    <span data-i18n="sync.manifest_file">マニフェストファイル (JSON)</span>
+                  </label>
+                  <div class="input-row">
+                    <input type="text" id="manifest-input" placeholder="マニフェスト (JSON) を選択してください" data-i18n="sync.manifest_placeholder" data-i18n-attr="placeholder" spellcheck="false" readonly style="cursor: pointer;" />
+                    <button class="btn-icon" id="browse-manifest-btn" title="ファイルを選択" data-i18n="common.select_file" data-i18n-attr="title">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <button class="btn-primary" id="start-diff-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                  </svg>
+                  <span data-i18n="sync.check_diff">差分をチェック</span>
+                </button>
+              </div>
+              <div class="sync-sub-actions">
+                <label class="checkbox-label" style="margin-top: 0;">
+                  <input type="checkbox" id="skip-r2-checkbox" />
+                  <span data-i18n="sync.skip_r2">非公式リンク (R2等) からのDLをスキップする</span>
+                </label>
+                <button type="button" class="btn-ghost" id="toggle-manual-profile-btn">＋ ローダーのみ指定して作成</button>
+              </div>
+              <div id="sync-loader-hint" class="sync-loader-hint" style="display: none;">
+                <span id="sync-loader-hint-text"></span>
+                <button class="btn-ghost" id="sync-launcher-btn" data-i18n="sync.loader_open">起動構成の設定を開く</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ② マニフェスト or パック読み込み後に自動展開される「起動構成の作成・メモリ設定」セクション -->
+          <section class="pane-section stack-md reveal-section" id="create-profile-section" style="display: none;">
+            <div class="section-header" style="margin-bottom: 0;">
+              <span>起動構成の作成・メモリ設定</span>
+              <span class="header-tag" id="create-profile-source-tag">MANIFEST</span>
+            </div>
+
+            <div id="launcher-detect-box" class="launcher-detect-box" style="display: none;">
+              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_loader">ローダー:</span><span class="detect-value" id="detect-loader-value">—</span></div>
+              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_mc">MCバージョン:</span><span class="detect-value" id="detect-mc-value">—</span></div>
+              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_java">推奨Java:</span><span class="detect-value" id="detect-java-value">—</span></div>
+              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_mods">MOD数:</span><span class="detect-value" id="detect-mods-value">—</span></div>
+            </div>
+
+            <div class="input-group">
+              <label for="profile-name-input" data-i18n="launcher.profile_name">プロファイル名 (公式ランチャーに表示)</label>
+              <input type="text" id="profile-name-input" placeholder="例: フレンドのサーバー" data-i18n="launcher.profile_name_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
+            </div>
+
+            <div class="input-group" id="loader-override-group">
+              <label data-i18n="launcher.override_title">ローダーを指定して公式インストーラーを実行 (マニフェストなし・v1対応)</label>
+              <div class="hint-text" data-i18n="launcher.override_hint">ローダー情報が含まれない場合も、ここで指定して起動構成を作成できます。</div>
+              <div class="launcher-opt-row">
+                <div class="opt-block">
+                  <span class="opt-label" data-i18n="launcher.override_kind">ローダー種別</span>
+                  <select id="loader-kind-select" class="opt-select">
+                    <option value="none" data-i18n="launcher.override_none">指定しない (MOD同期のみ)</option>
+                    <option value="fabric">Fabric</option>
+                    <option value="forge">Forge</option>
+                    <option value="neoforge">NeoForge</option>
+                    <option value="quilt">Quilt</option>
+                    <option value="vanilla">Vanilla</option>
+                  </select>
+                </div>
+                <div class="opt-block">
+                  <span class="opt-label" data-i18n="launcher.override_mc">Minecraft バージョン</span>
+                  <input type="text" id="loader-mc-version-input" placeholder="例: 1.21.1" spellcheck="false" disabled />
+                </div>
+                <div class="opt-block">
+                  <span class="opt-label" data-i18n="launcher.override_version">ローダーバージョン</span>
+                  <input type="text" id="loader-version-input" placeholder="未入力で最新" spellcheck="false" disabled />
                 </div>
               </div>
-              <button class="btn-primary" id="start-diff-btn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="11" cy="11" r="8"/>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                </svg>
-                <span data-i18n="sync.check_diff">差分をチェック</span>
-              </button>
             </div>
-            <label class="checkbox-label">
-              <input type="checkbox" id="skip-r2-checkbox" />
-              <span data-i18n="sync.skip_r2">非公式リンク (R2等) からのDLをスキップする</span>
-            </label>
-            <div id="sync-loader-hint" class="sync-loader-hint" style="display: none;">
-              <span id="sync-loader-hint-text"></span>
-              <button class="btn-ghost" id="sync-launcher-btn" data-i18n="sync.loader_open">ローダーも自動導入する</button>
-            </div>
-          </div>
 
-          <section class="pane-section log-section" id="log-section-sync">
-            <div class="section-header">
-              <span data-i18n="console.sync">コンソール (同期)</span>
-              <button class="btn-ghost" id="clear-log-btn-sync" data-i18n="console.clear">クリア</button>
-            </div>
-            <div class="log-console" id="log-console-sync">
-              <div class="log-entry info">
-                <span class="log-time">--:--:--</span>
-                <span class="log-msg" data-i18n="console.initial_sync">マニフェストファイルを読み込み、「差分をチェック」を押してください。</span>
+            <div class="profile-jvm-bar">
+              <div class="input-group">
+                <label data-i18n="launcher.jvm_section">JVM / メモリ最適化</label>
+                <div class="launcher-opt-row">
+                  <div class="opt-block">
+                    <span class="opt-label" data-i18n="launcher.memory">メモリ割当</span>
+                    <div id="memory-select" class="memory-chips">
+                      <button class="memory-chip" data-mb="4096">4GB</button>
+                      <button class="memory-chip" data-mb="6144">6GB</button>
+                      <button class="memory-chip" data-mb="8192">8GB</button>
+                      <button class="memory-chip" data-mb="10240">10GB</button>
+                      <button class="memory-chip" data-mb="12288">12GB</button>
+                      <button class="memory-chip" data-mb="16384">16GB</button>
+                    </div>
+                  </div>
+                  <div class="opt-block">
+                    <label class="checkbox-label" style="margin-top: 2px;">
+                      <input type="checkbox" id="zgc-toggle-checkbox" checked />
+                      <span data-i18n="launcher.zgc_toggle">ZGC最適化を有効にする</span>
+                    </label>
+                    <div class="hint-text" style="margin-top: 4px;" data-i18n="launcher.zgc_hint">Java 21では世代別ZGC、Java 17以下ではG1GCへ自動フォールバックします。</div>
+                  </div>
+                </div>
+                <div id="jvm-plan-preview" class="jvm-plan-preview" style="display: none; margin-top: 10px;">
+                  <div class="plan-title" data-i18n="launcher.jvm_preview">生成されるJVM引数 (プレビュー)</div>
+                  <code id="jvm-plan-args"></code>
+                </div>
               </div>
             </div>
+
+            <div class="launcher-cta-row">
+              <button class="btn-primary" id="start-launcher-sync-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span data-i18n="launcher.start">起動構成を作成 / 同期開始</span>
+              </button>
+              <span class="hint-text" style="margin: 0;" data-i18n="launcher.official_hint">作成した起動構成は「起動構成」タブと公式ランチャーから起動できます。</span>
+            </div>
+          </section>
+
+          <!-- DL完了時: 「起動構成」タブへスムーズに案内するバナー -->
+          <div class="sync-done-banner" id="sync-done-banner" style="display: none;">
+            <div class="sync-done-copy">
+              <strong>ダウンロードが完了しました</strong>
+              <span class="hint-text" style="margin: 0;">「起動構成」タブから公式ランチャーで起動できます。</span>
+            </div>
+            <button type="button" class="btn-primary btn-sm" id="sync-go-profiles-btn">起動構成を開く →</button>
+          </div>
+
+          <section class="pane-section" id="launcher-summary-section" style="display: none;">
+            <div class="section-header"><span data-i18n="launcher.summary_title">同期完了サマリー</span></div>
+            <div id="launcher-summary-body" class="summary-body"></div>
           </section>
 
           <section class="pane-section results-section" id="diff-section" style="display: none;">
@@ -284,33 +365,74 @@
           </section>
 
           <section class="pane-section results-section" id="manual-dl-section" style="display: none;">
-            <div class="section-header">
-              <span data-i18n="sync.manual_dl_title">⚠ 手動ダウンロードが必要なMOD</span>
+            <div class="manual-alert-card">
+              <div class="manual-alert-head">
+                <div class="manual-alert-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                    <line x1="12" y1="9" x2="12" y2="13"/>
+                    <line x1="12" y1="17" x2="12.01" y2="17"/>
+                  </svg>
+                </div>
+                <div class="manual-alert-copy">
+                  <strong id="manual-dl-heading" data-i18n="sync.manual_dl_title">手動ダウンロードが必要なMODがあります</strong>
+                  <p class="hint-text" style="margin: 0;" data-i18n="sync.manual_dl_desc">APIからの自動ダウンロードが許可されていないMODです。ボタンを押すと絞り込み済みDLページが開き、完了を自動検知して配置します。</p>
+                </div>
+                <button type="button" class="btn-amber" id="open-manual-watch-btn">手動DLを開始 →</button>
+              </div>
+              <div class="manual-dl-list" id="manual-dl-list"></div>
             </div>
-            <div class="hint-text" style="margin-bottom: 10px;" data-i18n="sync.manual_dl_desc">以下のMODはAPIからの自動DLが許可されていないため、ブラウザで手動ダウンロードしてください。</div>
-            <div id="manual-dl-list"></div>
           </section>
-        </section>
 
-        <!-- ═══ パネル2: パック / 起動構成 (公式ランチャー連携) ═══ -->
-        <section id="panel-launcher" class="mode-panel" style="display: none;">
-          <div class="pane-section">
+          <!-- ③ コンソール (同期) -->
+          <section class="pane-section log-section" id="log-section-sync">
+            <div class="section-header">
+              <span data-i18n="console.sync">コンソール (同期)</span>
+              <button class="btn-ghost" id="clear-log-btn-sync" data-i18n="console.clear">クリア</button>
+            </div>
+            <div class="log-console" id="log-console-sync">
+              <div class="log-entry info">
+                <span class="log-time">--:--:--</span>
+                <span class="log-msg" data-i18n="console.initial_sync">マニフェストまたは下のパックを読み込んで開始してください。</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- ④ パックを読み込む（ダウンロードの一番下セクション） -->
+          <section class="pane-section stack-md" id="pack-import-section">
             <div class="pack-heading">
               <div>
                 <div class="section-kicker" data-i18n="pack.kicker">PACKS / IMPORT</div>
                 <h3 data-i18n="pack.title">パックを読み込む</h3>
-                <p class="hint-text" data-i18n="pack.description">Prism Launcher / CurseForge のパックを読み込み、MODと起動構成をまとめて準備できます。</p>
+                <p class="hint-text" data-i18n="pack.description">Prism / CurseForge / Modrinth (.mrpack) のパックを読み込むと、上にプロファイル名と設定が自動表示されます。</p>
               </div>
               <div class="pack-actions">
                 <button class="btn-primary btn-sm" id="launcher-pack-browse-btn" data-i18n="pack.choose">パックを選択</button>
-                <button class="btn-ghost" id="launcher-prism-folder-btn" data-i18n="pack.prism_folder">Prism フォルダを選択</button>
+                <button class="btn-ghost btn-sm" id="launcher-prism-folder-btn" data-i18n="pack.prism_folder">Prism フォルダを選択</button>
               </div>
             </div>
+
             <div class="pack-status" id="pack-status" aria-live="polite"></div>
             <div class="pack-manual" id="pack-manual"></div>
-          </div>
+          </section>
+        </section>
 
-          <div class="pane-section stack-md">
+        <!-- ═══ パネル2: 起動構成（純粋に作成済み起動構成の管理・起動・保存先） ═══ -->
+        <section id="panel-launcher" class="mode-panel" style="display: none;">
+          <section class="pane-section stack-md" id="managed-profiles-section">
+            <div class="section-header" style="margin-bottom: 0;">
+              <span data-i18n="profiles.title">作成済みの起動構成</span>
+              <div class="pack-actions">
+                <button class="btn-ghost" id="profiles-go-pack-btn">ダウンロードで作成 →</button>
+                <button class="btn-ghost" id="refresh-profiles-btn" data-i18n="profiles.refresh">更新</button>
+              </div>
+            </div>
+            <div id="managed-profiles-list" class="managed-profiles-list">
+              <p class="profiles-empty" data-i18n="profiles.empty">まだ起動構成がありません。「ダウンロード」タブから作成するとここに表示されます。</p>
+            </div>
+          </section>
+
+          <section class="pane-section">
             <div class="input-group">
               <label for="profiles-root-input" data-i18n="launcher.profiles_root">起動構成の保存先</label>
               <div class="input-row">
@@ -318,127 +440,21 @@
                 <button class="btn-icon" id="profiles-root-browse-btn" title="フォルダを選択" data-i18n="common.browse" data-i18n-attr="title">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg>
                 </button>
-                <button class="btn-ghost" id="profiles-root-reset-btn" data-i18n="launcher.reset_root">既定に戻す</button>
+                <button class="btn-ghost btn-match-input" id="profiles-root-reset-btn" data-i18n="launcher.reset_root">既定に戻す</button>
               </div>
-              <div class="hint-text" data-i18n="launcher.profiles_root_hint">既定: ホーム直下の minecraft。各パックはその中に個別のフォルダとして作成されます。</div>
+              <div class="hint-text" data-i18n="launcher.profiles_root_hint">既定: ホーム直下の minecraft。各起動構成は個別のフォルダに安全分離されます。</div>
             </div>
-
-            <div class="official-note">
-              <div>
-                <strong data-i18n="launcher.official_title">ログインは公式 Minecraft ランチャーで</strong>
-                <p class="hint-text" data-i18n="launcher.official_hint">Microsoft アカウントは ModLinker では管理しません。公式ランチャーでログイン後、ここでパックとMODを管理できます。</p>
-              </div>
-              <button class="btn-ghost" id="launcher-open-official-btn" data-i18n="hero.open">公式ランチャーを開く</button>
-            </div>
-
-            <div class="input-group">
-              <label for="launcher-manifest-input" data-i18n="launcher.manifest_v2">マニフェストファイル (v2対応・v1も読み込み可)</label>
-              <div class="input-row">
-                <input type="text" id="launcher-manifest-input" placeholder="ファイルが選択されていません" data-i18n="sync.manifest_placeholder" data-i18n-attr="placeholder" spellcheck="false" readonly style="cursor: pointer;" />
-                <button class="btn-icon" id="launcher-browse-btn" title="ファイルを選択" data-i18n="common.select_file" data-i18n-attr="title">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/></svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="input-group">
-              <label for="profile-name-input" data-i18n="launcher.profile_name">プロファイル名 (公式ランチャーに表示される名前)</label>
-              <input type="text" id="profile-name-input" placeholder="例: フレンドのサーバー" data-i18n="launcher.profile_name_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
-            </div>
-
-            <div id="launcher-detect-box" class="launcher-detect-box" style="display: none;">
-              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_loader">ローダー:</span><span class="detect-value" id="detect-loader-value">—</span></div>
-              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_mc">MCバージョン:</span><span class="detect-value" id="detect-mc-value">—</span></div>
-              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_java">推奨Java:</span><span class="detect-value" id="detect-java-value">—</span></div>
-              <div class="detect-row"><span class="detect-label" data-i18n="launcher.detect_mods">MOD数:</span><span class="detect-value" id="detect-mods-value">—</span></div>
-            </div>
-
-            <div class="input-group" id="loader-override-group">
-              <label data-i18n="launcher.override_title">ローダーを指定して公式インストーラーを実行 (マニフェストなし・v1対応)</label>
-              <div class="hint-text" data-i18n="launcher.override_hint">マニフェストがない場合も、ローダーとMinecraftバージョンを指定すれば単独で導入できます。</div>
-              <div class="launcher-opt-row">
-                <div class="opt-block">
-                  <span class="opt-label" data-i18n="launcher.override_kind">ローダー種別</span>
-                  <select id="loader-kind-select" class="opt-select">
-                    <option value="none" data-i18n="launcher.override_none">指定しない (MOD同期のみ)</option>
-                    <option value="fabric">Fabric</option>
-                    <option value="forge">Forge</option>
-                    <option value="neoforge">NeoForge</option>
-                    <option value="quilt">Quilt</option>
-                    <option value="vanilla">Vanilla</option>
-                  </select>
-                </div>
-                <div class="opt-block">
-                  <span class="opt-label" data-i18n="launcher.override_mc">Minecraft バージョン</span>
-                  <input type="text" id="loader-mc-version-input" placeholder="例: 1.21.1" spellcheck="false" disabled />
-                </div>
-                <div class="opt-block">
-                  <span class="opt-label" data-i18n="launcher.override_version">ローダーバージョン</span>
-                  <input type="text" id="loader-version-input" placeholder="未入力で最新" spellcheck="false" disabled />
-                </div>
-              </div>
-            </div>
-
-            <div class="input-group">
-              <label data-i18n="launcher.jvm_section">JVM / メモリ最適化</label>
-              <div class="launcher-opt-row">
-                <div class="opt-block">
-                  <span class="opt-label" data-i18n="launcher.memory">メモリ割当</span>
-                  <div id="memory-select" class="memory-chips">
-                    <button class="memory-chip" data-mb="4096">4GB</button>
-                    <button class="memory-chip" data-mb="6144">6GB</button>
-                    <button class="memory-chip" data-mb="8192">8GB</button>
-                    <button class="memory-chip" data-mb="10240">10GB</button>
-                    <button class="memory-chip" data-mb="12288">12GB</button>
-                    <button class="memory-chip" data-mb="16384">16GB</button>
-                  </div>
-                </div>
-                <div class="opt-block">
-                  <label class="checkbox-label">
-                    <input type="checkbox" id="zgc-toggle-checkbox" checked />
-                    <span data-i18n="launcher.zgc_toggle">ZGC最適化を有効にする</span>
-                  </label>
-                  <div class="hint-text" data-i18n="launcher.zgc_hint">Java 21では世代別ZGC、Java 17以下ではG1GCへ自動フォールバックします。</div>
-                </div>
-              </div>
-              <div id="jvm-plan-preview" class="jvm-plan-preview" style="display: none;">
-                <div class="plan-title" data-i18n="launcher.jvm_preview">生成されるJVM引数 (プレビュー)</div>
-                <code id="jvm-plan-args"></code>
-              </div>
-            </div>
-
-            <div>
-              <button class="btn-primary" id="start-launcher-sync-btn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span data-i18n="launcher.start">ワンクリック同期を開始</span>
-              </button>
-            </div>
-          </div>
-
-          <section class="pane-section" id="managed-profiles-section">
-            <div class="section-header">
-              <span data-i18n="profiles.title">起動構成</span>
-              <button class="btn-ghost" id="refresh-profiles-btn" data-i18n="profiles.refresh">更新</button>
-            </div>
-            <div id="managed-profiles-list" class="managed-profiles-list">
-              <p class="hint-text" data-i18n="profiles.empty">まだ起動構成がありません。パックを読み込むか、上で作成してください。</p>
-            </div>
-          </section>
-
-          <section class="pane-section" id="launcher-summary-section" style="display: none;">
-            <div class="section-header"><span data-i18n="launcher.summary_title">同期完了サマリー</span></div>
-            <div id="launcher-summary-body" class="summary-body"></div>
           </section>
 
           <section class="pane-section log-section">
             <div class="section-header">
-              <span data-i18n="console.sync">コンソール (同期)</span>
+              <span>コンソール (起動構成)</span>
               <button class="btn-ghost" id="clear-log-btn-launcher" data-i18n="console.clear">クリア</button>
             </div>
             <div class="log-console" id="log-console-launcher">
               <div class="log-entry info">
                 <span class="log-time">--:--:--</span>
-                <span class="log-msg" data-i18n="console.initial">ゲームディレクトリを指定して操作を開始してください。</span>
+                <span class="log-msg">公式ランチャーへの起動・登録ログが表示されます。</span>
               </div>
             </div>
           </section>
@@ -446,6 +462,27 @@
 
         <!-- ═══ パネル3: マニフェスト生成モード ═══ -->
         <section id="panel-generate" class="mode-panel" style="display: none;">
+          <!-- スキャン用ゲームディレクトリ -->
+          <div class="pane-section">
+            <div class="input-group">
+              <label for="scan-game-path-input">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+                </svg>
+                <span>ゲームディレクトリ（スキャン用）</span>
+              </label>
+              <div class="input-row">
+                <input type="text" id="scan-game-path-input" placeholder="例: C:\Users\user\AppData\Roaming\.minecraft" data-i18n="common.game_dir_placeholder" data-i18n-attr="placeholder" spellcheck="false" />
+                <button class="btn-icon" id="browse-scan-btn" title="スキャン対象フォルダを選択" data-i18n="common.browse" data-i18n-attr="title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="hint-text">マニフェストを作成する元のMODフォルダです（同期用フォルダとは独立して保存されます）。</div>
+            </div>
+          </div>
+
           <div class="pane-section action-row">
             <p class="hint-text" style="flex: 1; margin: 0;">
               <span data-i18n="generate.desc">ローカルをスキャンし、Modrinth + CurseForge API と照合してマニフェストを作成します。</span><br/>
@@ -545,6 +582,15 @@
             </div>
 
             <div class="input-group">
+              <label for="browser-open-mode-select">ブラウザの開き方（手動DL・外部リンク）</label>
+              <select id="browser-open-mode-select" class="opt-select">
+                <option value="new_window">新しいウィンドウで開く（既定・おすすめ）</option>
+                <option value="default">通常どおり開く（既存ウィンドウの新しいタブ）</option>
+              </select>
+              <div class="hint-text">手動ダウンロードや外部リンクを開く際、普段のブラウザウィンドウと分けて新しいウィンドウで開きます。</div>
+            </div>
+
+            <div class="input-group">
               <label data-i18n="settings.language">言語 / Language</label>
               <div id="locale-custom-select-container"></div>
               <select id="locale-select" style="display: none;"></select>
@@ -600,6 +646,9 @@
             <p class="hint-text" data-i18n="watch.subtitle">ブラウザでのダウンロード完了を待っています。このモーダルを閉じると監視は自動停止します。</p>
           </div>
           <div class="watch-phase-badge" id="watch-phase-badge" data-i18n="watch.phase.waiting">待機中</div>
+        </div>
+        <div class="watch-cf-tip" id="watch-cf-tip" style="display: none;">
+          💡 CurseForge 検索画面では右の「Download」ボタンを押さず、<strong>MOD名をクリック →「Files」タブ</strong>から対応バージョンを選んでください（一覧のDownloadは最新MC版が落ちてしまいます）。
         </div>
         <div class="watch-targets" id="watch-target-list"></div>
         <div class="watch-dir-row">

@@ -58,6 +58,29 @@ pub struct LauncherSyncOptions {
     pub pack_staging_id: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
+    /// ModLinker の表示言語コード (例: "ja", "en", "zh-CN")。新規起動構成の options.txt に初期反映する
+    #[serde(default)]
+    pub locale: Option<String>,
+}
+
+/// 同期後に残った手動DL対象 (Modrinth自動救済後にまだ未解決のものだけ)
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct ManualTargetInfo {
+    pub file_name: String,
+    pub target_dir: String,
+    pub sha512: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mc_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loader_kind: Option<String>,
 }
 
 /// 同期結果サマリー
@@ -67,6 +90,7 @@ pub struct SyncSummary {
     pub profile_name: String,
     pub official_profile_pending: bool,
     pub official_profile_error: Option<String>,
+    pub official_profiles_path: String,
     pub profile_game_dir: String,
     pub loader_version_id: Option<String>,
     pub loader_already_installed: bool,
@@ -75,6 +99,8 @@ pub struct SyncSummary {
     pub downloaded: usize,
     pub up_to_date: usize,
     pub skipped: usize,
+    pub rescued_modrinth: usize,
+    pub manual_targets: Vec<ManualTargetInfo>,
     pub failed: Vec<String>,
     pub backup_path: Option<String>,
     pub staging_merged: bool,
@@ -145,6 +171,18 @@ pub async fn run_launcher_sync(
     if let Some(id) = opts.pack_staging_id.as_deref() {
         let app_c = app.clone(); let id = id.to_string(); let target = merge_target.clone();
         tokio::task::spawn_blocking(move || super::packs::copy_staged(&app_c, &id, &target)).await.map_err(|e| e.to_string())??;
+    }
+    // 新規起動構成で「Minecraftへようこそ」と言語選択をスキップし、ModLinker の言語を初期適用
+    // (既存の options.txt にあるユーザー変更済みの言語・設定は絶対に上書きしない)
+    let effective_locale = opts
+        .locale
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(crate::system_locale_tag);
+    if let Err(e) = seed_minecraft_options(&merge_target, effective_locale.as_deref()) {
+        emit(&app, "profile", &format!("⚠ options.txt 初期設定スキップ: {}", e), 0.07);
     }
     // プロファイル内に target_dir 構造を作るのは merge 後。staging は同一ドライブ (game_root 直下)
     let staging = staging_dir(&game_root);
@@ -246,11 +284,24 @@ pub async fn run_launcher_sync(
         emit(&app, "done", &format!("⚠ プロファイル「{}」を作成しましたが、{} 個のMODが失敗しました。", opts.profile_name, failed.len()), 1.0);
     }
 
+    // Modrinth自動救済後も未ダウンロード・未配置の手動DL対象だけを抽出
+    let mut manual_targets = Vec::new();
+    for entry in &manifest.mods {
+        if entry.download_url.is_none() && entry.source != "local" {
+            let already_local = target_path(&merge_target, &entry.target_dir, &entry.file_name)
+                .is_some_and(|p| p.is_file());
+            if !already_local {
+                manual_targets.push(crate::build_manual_target_info(entry, loader.as_ref()));
+            }
+        }
+    }
+
     Ok(SyncSummary {
         profile_key,
         profile_name: opts.profile_name.clone(),
         official_profile_pending,
         official_profile_error,
+        official_profiles_path: backup_path.to_string_lossy().to_string(),
         profile_game_dir: merge_target.to_string_lossy().to_string(),
         loader_version_id: if installed.version_id.is_empty() { None } else { Some(installed.version_id) },
         loader_already_installed: installed.already_installed,
@@ -259,6 +310,8 @@ pub async fn run_launcher_sync(
         downloaded,
         up_to_date,
         skipped,
+        rescued_modrinth: 0,
+        manual_targets,
         failed,
         backup_path: backup_str,
         staging_merged: merged,
@@ -435,6 +488,92 @@ async fn download_mods_to_staging(
     Ok((downloaded, up_to_date, skipped, failed))
 }
 
+/// ModLinker / BCP-47 ロケールコードを Minecraft の options.txt 言語コードへ変換する
+pub fn minecraft_lang_code(locale: Option<&str>) -> &'static str {
+    let raw = locale.unwrap_or("").trim().to_ascii_lowercase().replace('_', "-");
+    if raw.is_empty() {
+        return "ja_jp";
+    }
+    if raw == "zh-tw" || raw == "zh-hk" || raw == "zh-mo" || raw.starts_with("zh-hant") {
+        return "zh_tw";
+    }
+    if raw.starts_with("zh") {
+        return "zh_cn";
+    }
+    if raw.starts_with("pt-br") {
+        return "pt_br";
+    }
+    if raw.starts_with("pt") {
+        return "pt_pt";
+    }
+    let primary = raw.split('-').next().unwrap_or("");
+    match primary {
+        "ja" => "ja_jp",
+        "en" => "en_us",
+        "ko" => "ko_kr",
+        "es" => "es_es",
+        "fr" => "fr_fr",
+        "de" => "de_de",
+        "it" => "it_it",
+        "ru" => "ru_ru",
+        "pl" => "pl_pl",
+        "nl" => "nl_nl",
+        "tr" => "tr_tr",
+        "th" => "th_th",
+        "vi" => "vi_vn",
+        "uk" => "uk_ua",
+        "cs" => "cs_cz",
+        "sv" => "sv_se",
+        "id" => "id_id",
+        _ => "en_us",
+    }
+}
+
+/// 新規起動構成の options.txt に ModLinker の言語と初回オンボーディング省略設定を書き込む。
+/// すでに options.txt にユーザーが選んだ lang や設定がある場合は絶対に上書きしない。
+pub fn seed_minecraft_options(profile_game_dir: &Path, locale: Option<&str>) -> Result<(), String> {
+    let mc_lang = minecraft_lang_code(locale);
+    let options_path = profile_game_dir.join("options.txt");
+
+    if !options_path.exists() {
+        let initial = format!(
+            "lang:{}\nonboardAccessibility:false\ntutorialStep:none\nnarrator:0\n",
+            mc_lang
+        );
+        std::fs::write(&options_path, initial).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    // 既存 options.txt がある場合は不足キーのみ安全に追記 (既存 lang 等は一切変更しない)
+    let raw = std::fs::read_to_string(&options_path).map_err(|e| e.to_string())?;
+    let mut has_lang = false;
+    let mut has_onboard = false;
+    let mut has_tutorial = false;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("lang:") { has_lang = true; }
+        else if trimmed.starts_with("onboardAccessibility:") { has_onboard = true; }
+        else if trimmed.starts_with("tutorialStep:") { has_tutorial = true; }
+    }
+    if has_lang && has_onboard && has_tutorial {
+        return Ok(());
+    }
+    let mut out = raw;
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if !has_lang {
+        out.push_str(&format!("lang:{}\n", mc_lang));
+    }
+    if !has_onboard {
+        out.push_str("onboardAccessibility:false\n");
+    }
+    if !has_tutorial {
+        out.push_str("tutorialStep:none\n");
+    }
+    std::fs::write(&options_path, out).map_err(|e| e.to_string())
+}
+
 /// ISO 8601 形式の現在時刻 (外部クレートなし・簡易)
 pub fn iso_now() -> String {
     let secs = std::time::SystemTime::now()
@@ -506,6 +645,43 @@ mod tests {
         let hash = crate::compute_sha512(&file).await.unwrap();
         assert!(same_hash(&file, &hash.to_ascii_uppercase()).await);
         assert!(!same_hash(&file, "invalid").await);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn minecraft_lang_code_maps_supported_and_system_locales() {
+        assert_eq!(minecraft_lang_code(Some("ja")), "ja_jp");
+        assert_eq!(minecraft_lang_code(Some("ja-JP")), "ja_jp");
+        assert_eq!(minecraft_lang_code(Some("en")), "en_us");
+        assert_eq!(minecraft_lang_code(Some("en-GB")), "en_us");
+        assert_eq!(minecraft_lang_code(Some("zh-CN")), "zh_cn");
+        assert_eq!(minecraft_lang_code(Some("zh-Hans-CN")), "zh_cn");
+        assert_eq!(minecraft_lang_code(Some("zh-TW")), "zh_tw");
+        assert_eq!(minecraft_lang_code(Some("zh-Hant-HK")), "zh_tw");
+        assert_eq!(minecraft_lang_code(Some("ko-KR")), "ko_kr");
+        assert_eq!(minecraft_lang_code(Some("pt-BR")), "pt_br");
+    }
+
+    #[test]
+    fn seed_minecraft_options_writes_initial_lang_and_never_overwrites_user_choice() {
+        let dir = std::env::temp_dir().join(format!("ml-options-seed-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 1. 新規プロファイル: ModLinker言語 (ja -> ja_jp) と初回スキップが書かれる
+        seed_minecraft_options(&dir, Some("ja")).unwrap();
+        let first = std::fs::read_to_string(dir.join("options.txt")).unwrap();
+        assert!(first.contains("lang:ja_jp\n"));
+        assert!(first.contains("onboardAccessibility:false\n"));
+        assert!(first.contains("tutorialStep:none\n"));
+
+        // 2. ユーザーがマイクラ内で英語に変更済みなら、再同期しても絶対に上書きしない
+        std::fs::write(dir.join("options.txt"), "lang:en_us\nfov:1.0\nonboardAccessibility:false\ntutorialStep:none\n").unwrap();
+        seed_minecraft_options(&dir, Some("ja")).unwrap();
+        let after = std::fs::read_to_string(dir.join("options.txt")).unwrap();
+        assert!(after.contains("lang:en_us\n"));
+        assert!(!after.contains("lang:ja_jp"));
+        assert!(after.contains("fov:1.0\n"));
+
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
