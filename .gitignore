@@ -26,3 +26,6 @@ dist-ssr
 # Generated Liquid Glass assets (built by npm run build:ui)
 src/liquid-ui.js
 src/liquid.generated.css
+
+# Local release output
+release/

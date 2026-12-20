@@ -38,6 +38,7 @@ jobs:
         run: npm install
 
       - name: Build and Release Tauri app
+        id: tauri_release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,3 +48,44 @@ jobs:
           releaseBody: 'See the assets to download this version and install.'
           releaseDraft: true
           prerelease: false
+
+      - name: Upload Windows Portable Executable
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri_release.outputs.releaseId }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $src = "src-tauri/target/release/modlinker.exe"
+          if (-not (Test-Path $src)) {
+            $src = (Get-ChildItem "src-tauri/target" -Recurse -Filter "modlinker.exe" | Where-Object { $_.DirectoryName -match 'release$' } | Select-Object -First 1).FullName
+          }
+          if (-not $src -or -not (Test-Path $src)) {
+            throw "Portable executable not found."
+          }
+          $portableName = "ModLinker_v${version}_portable.exe"
+          Copy-Item $src $portableName -Force
+          $releaseTag = "app-v${version}"
+          if ($env:RELEASE_ID) {
+            $apiHeaders = @{
+              Authorization = "Bearer $($env:GH_TOKEN)"
+              Accept = "application/vnd.github+json"
+            }
+            $assetsUrl = "https://api.github.com/repos/${{ github.repository }}/releases/$($env:RELEASE_ID)/assets"
+            $existing = Invoke-RestMethod -Method Get -Uri $assetsUrl -Headers $apiHeaders
+            foreach ($a in @($existing)) {
+              if ($a -and $a.name -eq $portableName) {
+                Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/${{ github.repository }}/releases/assets/$($a.id)" -Headers $apiHeaders | Out-Null
+              }
+            }
+            $uploadUrl = "https://uploads.github.com/repos/${{ github.repository }}/releases/$($env:RELEASE_ID)/assets?name=$portableName"
+            $uploadHeaders = @{
+              Authorization = "Bearer $($env:GH_TOKEN)"
+              Accept = "application/vnd.github+json"
+              "Content-Type" = "application/octet-stream"
+            }
+            Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $uploadHeaders -InFile $portableName | Out-Null
+          } else {
+            gh release upload $releaseTag $portableName --clobber
+          }
